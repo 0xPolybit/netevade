@@ -8,7 +8,8 @@ Instructions for any coding agent (Claude Code, Codex, Cursor, etc.) working in 
 
 - **Shell:** Tauri v2 (`src-tauri/`, Rust)
 - **UI:** React 19 + TypeScript + Vite + Tailwind CSS v4 + shadcn/ui conventions (`src/`)
-- **Engine (planned):** zapret2 (`winws2` on Windows, `nfqws2` on Linux) run by a separate elevated helper service. The UI never runs elevated.
+- **Engine:** a local CONNECT proxy inside the app (`src-tauri/src/proxy.rs`) that splits the TLS ClientHello; no admin rights. `sysproxy.rs` sets and restores the Windows proxy (Windows only).
+- **Engine (later, for games and UDP):** zapret2 run by a separate elevated helper service. The UI never runs elevated.
 - **Design system:** [DESIGN.md](DESIGN.md). Read it before touching any UI.
 - **Research and plan:** `docs/` is local-only (gitignored). Read `docs/research-and-plan.md` if it exists for architecture context.
 
@@ -103,6 +104,7 @@ For multi-step work, state a short plan first:
 ### Safety (this app touches the network stack)
 
 - **Never leave the network broken.** Any process that installs a packet filter (WinDivert, nftables rules) must be tied to a lifetime guard (Windows Job Object with KILL_ON_JOB_CLOSE, or cleanup on start for Linux rules).
+- **Any change to the Windows proxy setting goes through `sysproxy.rs`**, which restores it on disconnect, exit, crash and next logon.
 - **The UI process never runs elevated.** Privileged work goes through the helper over an ACL'd named pipe / Unix socket.
 - **Verify bundled engine binaries** (SHA-256) before spawning them.
 - **No telemetry, no accounts, no remote servers** unless the user explicitly opts in.

@@ -1,7 +1,73 @@
+mod proxy;
+mod sysproxy;
+
+use std::sync::Mutex;
+use std::sync::atomic::Ordering::Relaxed;
+
+use tauri::Manager;
+
+/// Keeps a connect and a disconnect from interleaving.
+static SWITCHING: Mutex<()> = Mutex::new(());
+
+#[tauri::command]
+fn set_options(fast: bool, secure_dns: bool) {
+    proxy::FAST.store(fast, Relaxed);
+    proxy::SECURE_DNS.store(secure_dns, Relaxed);
+}
+
+#[tauri::command(async)]
+fn connect() -> Result<(), String> {
+    let _guard = SWITCHING.lock().unwrap_or_else(|e| e.into_inner());
+    let port = proxy::port().map_err(|e| format!("Couldn't start the local proxy: {e}"))?;
+    if !proxy::works(port) {
+        return Err("Couldn't reach the internet through NetEvade. Nothing was changed.".into());
+    }
+    sysproxy::enable(port)
+}
+
+#[tauri::command(async)]
+fn disconnect() -> Result<(), String> {
+    let _guard = SWITCHING.lock().unwrap_or_else(|e| e.into_inner());
+    sysproxy::restore().map_err(|e| format!("Couldn't restore the Windows proxy setting: {e}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    // Helper modes of the same program, with no window.
+    match std::env::args().nth(1).as_deref() {
+        Some("--watchdog") => {
+            let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+            let _ = sysproxy::restore();
+            return;
+        }
+        Some("--restore") => {
+            let _ = sysproxy::restore();
+            return;
+        }
+        _ => {}
+    }
+
+    let app = tauri::Builder::default()
+        // First, so a second copy exits before it can undo the first one's proxy.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .setup(|_| {
+            // Clears anything a previous run left behind.
+            sysproxy::restore()?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![set_options, connect, disconnect])
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application");
+
+    app.run(|_, event| {
+        if let tauri::RunEvent::Exit = event {
+            let _ = sysproxy::restore();
+        }
+    });
 }

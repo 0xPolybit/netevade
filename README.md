@@ -2,7 +2,13 @@
 
 A local desktop app that gets you past SNI-based firewalls (campus, office, ISP) without a VPN, with proper support for gaming and live streaming.
 
-> Early scaffold. Not functional yet.
+> Early version, Windows only. Browsers and apps that use the Windows proxy are covered; games and voice chat (UDP) are not yet.
+
+## How it works
+
+Connect points the Windows HTTPS proxy at a small proxy inside the app. It splits the first message of each connection so the site name is never in one piece. No admin rights, no driver, no remote server. Disconnect (or closing or crashing the app) puts your old setting back.
+
+Networks that also block by DNS need **Settings > Secure DNS**, which looks names up through Cloudflare. It is off by default.
 
 ## Stack
 
