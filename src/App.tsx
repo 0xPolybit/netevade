@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { House, Info, LayoutGrid, Power, Settings } from "lucide-react";
-import logo from "@/assets/logo.svg";
 import { cn } from "@/lib/utils";
 import { version } from "../package.json";
 
@@ -17,6 +16,7 @@ function App() {
   const [page, setPage] = useState(PAGES[0]);
   // shortcut: UI state only, replace with the helper's real status once the engine exists.
   const [on, setOn] = useState(false);
+  const [fast, setFast] = useState(false);
 
   return (
     <div className="flex h-screen select-none">
@@ -43,20 +43,41 @@ function App() {
         {page.name === "Home" ? (
           <>
             <div className="m-auto flex flex-col items-center">
-              <img src={logo} alt="" className="size-20" />
-              <h1 className="mt-4 text-xl font-semibold tracking-tight">NetEvade</h1>
               <button
                 type="button"
                 onClick={() => setOn(!on)}
                 aria-label={on ? "Disconnect" : "Connect"}
                 className={cn(
-                  "mt-10 grid size-32 place-items-center rounded-full border transition duration-200 active:scale-95 motion-reduce:transition-none",
+                  "grid size-32 place-items-center rounded-full border transition duration-200 active:scale-95 motion-reduce:transition-none",
                   focusRing,
                   on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-muted",
                 )}
               >
                 <Power className="size-12" strokeWidth={1.75} aria-hidden />
               </button>
+              <div className="mt-8 flex items-center gap-3 text-sm">
+                <span className={fast ? "text-muted-foreground" : "text-primary-strong"}>Reliable</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={fast}
+                  aria-label="Fast mode"
+                  onClick={() => setFast(!fast)}
+                  className={cn(
+                    "h-8 w-14 rounded-full border p-[3px] transition-colors duration-200 motion-reduce:transition-none",
+                    focusRing,
+                    fast ? "border-fast-text bg-fast" : "border-primary bg-primary",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "block size-6 rounded-full transition-transform duration-200 motion-reduce:transition-none",
+                      fast ? "translate-x-6 bg-fast-foreground" : "bg-primary-foreground",
+                    )}
+                  />
+                </button>
+                <span className={fast ? "text-fast-text" : "text-muted-foreground"}>Fast</span>
+              </div>
               <p role="status" className="mt-6 text-[28px] leading-[34px] font-bold tracking-tight">
                 {on ? "Connected" : "Disconnected"}
               </p>

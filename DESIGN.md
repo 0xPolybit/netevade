@@ -129,7 +129,8 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 - Window: default 960×640, minimum 720×480.
 - Modelled on Cloudflare WARP: one calm screen with one job.
 - **Sidebar** (192px, left): Home, Services, Settings, About.
-- **Home:** logo, name, one large round connect/disconnect button, one-word status. Nothing else competes with it. Off = `card` with a muted icon, on = `primary`.
+- **Home:** one large round connect/disconnect button, the Reliable/Fast switch under it, then a one-word status. No logo or app name (the title bar has both). Off = `card` with a muted icon, on = `primary`.
+- **Mode switch:** Reliable (left, `primary` blue, default) and Fast (right, `fast` yellow `#FACC15`). Yellow text on light backgrounds uses `fast-text` (`#854D0E`). `fast` is for this switch only; warnings stay `warning`.
 - Service status lives on the Services page. Expert settings live behind a disclosure in Settings.
 - One primary (cobalt) button per view.
 

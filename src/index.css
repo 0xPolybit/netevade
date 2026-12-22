@@ -43,6 +43,11 @@
   --info-soft: #eff8ff;
   --info-text: #0369a1;
 
+  /* Fast mode toggle */
+  --fast: #facc15;
+  --fast-foreground: #1a1205;
+  --fast-text: #854d0e;
+
   --border: oklch(0.92 0.008 270);
   --input: oklch(0.92 0.008 270);
   --ring: #3d5afe;
@@ -83,6 +88,8 @@
   --info-foreground: #ffffff;
   --info-soft: #0f2230;
   --info-text: #38bdf8;
+
+  --fast-text: #facc15;
 
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 14%);
@@ -129,6 +136,9 @@
   --color-info-foreground: var(--info-foreground);
   --color-info-soft: var(--info-soft);
   --color-info-text: var(--info-text);
+  --color-fast: var(--fast);
+  --color-fast-foreground: var(--fast-foreground);
+  --color-fast-text: var(--fast-text);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
