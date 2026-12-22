@@ -35,6 +35,9 @@ function App() {
   const [fast, setFast] = useState(() => localStorage.getItem("fast") === "1");
   const [secureDns, setSecureDns] = useState(() => localStorage.getItem("secureDns") === "1");
 
+  // "0" is Automatic; the rest match METHODS in proxy.rs.
+  const [method, setMethod] = useState(() => localStorage.getItem("method") ?? "0");
+
   const [autoConnect, setAutoConnect] = useState(() => localStorage.getItem("autoConnect") === "1");
 
   useEffect(() => {
@@ -44,8 +47,9 @@ function App() {
   useEffect(() => {
     localStorage.setItem("fast", fast ? "1" : "0");
     localStorage.setItem("secureDns", secureDns ? "1" : "0");
-    invoke("set_options", { fast, secureDns }).catch((e) => setError(String(e)));
-  }, [fast, secureDns]);
+    localStorage.setItem("method", method);
+    invoke("set_options", { fast, secureDns, method: Number(method) }).catch((e) => setError(String(e)));
+  }, [fast, secureDns, method]);
 
   useEffect(() => {
     setDnsDown(false);
@@ -63,7 +67,7 @@ function App() {
   useEffect(() => {
     if (launched) return;
     launched = true;
-    if (autoConnect) invoke("set_options", { fast, secureDns }).then(toggle);
+    if (autoConnect) invoke("set_options", { fast, secureDns, method: Number(method) }).then(toggle);
   }, []);
 
   async function toggle() {
@@ -192,7 +196,7 @@ function App() {
         ) : page.name === "Services" ? (
           <Services {...{ checks, setChecks, secureDns }} />
         ) : page.name === "Settings" ? (
-          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, autoConnect, setAutoConnect }} />
+          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect }} />
         ) : (
           <div className="w-full max-w-xl">
             <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>

@@ -6,7 +6,7 @@ A local desktop app that gets you past SNI-based firewalls (campus, office, ISP)
 
 ## How it works
 
-Connect points the Windows HTTPS proxy at a small proxy inside the app. It splits the first message of each connection so the site name is never in one piece. No admin rights, no driver, no remote server. Disconnect (or closing or crashing the app) puts your old setting back.
+Connect points the Windows HTTPS proxy at a small proxy inside the app. It breaks up the first message of each connection so the site name is never in one piece, and if a site doesn't answer it tries another way. No admin rights, no driver, no remote server. Disconnect (or closing or crashing the app) puts your old setting back.
 
 Networks that also block by DNS need **Settings > Secure DNS**, which looks names up through Cloudflare, or Google if Cloudflare can't be reached. It is off by default; after you first connect, NetEvade checks a few popular sites and offers to turn it on if one is blocked this way.
 

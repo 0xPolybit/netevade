@@ -1,5 +1,5 @@
-//! Local HTTPS (CONNECT) proxy that splits each ClientHello inside the site name,
-//! so a filter reading single TLS records never sees the name whole.
+//! Local HTTPS (CONNECT) proxy that breaks up each ClientHello, so a filter
+//! never sees the site name whole. If a site doesn't answer, it tries another way.
 
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
@@ -15,6 +15,25 @@ use native_tls::TlsConnector;
 pub static FAST: AtomicBool = AtomicBool::new(false);
 /// Opt-in: look names up over HTTPS (see `RESOLVERS`) instead of the network's DNS.
 pub static SECURE_DNS: AtomicBool = AtomicBool::new(false);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Method {
+    /// Two TLS records, cut inside the name.
+    Records,
+    /// Two TCP segments, cut inside the name. For servers that reject `Records`.
+    Segments,
+    /// `Records`, with the first piece arriving after the second.
+    Disorder,
+}
+
+/// In the order Automatic tries them.
+pub const METHODS: [Method; 3] = [Method::Records, Method::Segments, Method::Disorder];
+
+/// 0 is Automatic; otherwise 1 + the index into `METHODS`.
+pub static METHOD: AtomicUsize = AtomicUsize::new(0);
+
+// shortcut: forgotten on quit, which also keeps visited names off the disk.
+static LEARNED: LazyLock<Mutex<HashMap<String, Method>>> = LazyLock::new(Default::default);
 
 static PORT: Mutex<Option<u16>> = Mutex::new(None);
 
@@ -85,43 +104,164 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
     // Browsers open spare tunnels and stay quiet on them for a while.
     client.set_read_timeout(None)?;
 
+    // On 443 the client speaks first, so nothing is relayed back until a method
+    // has got an answer and the browser can't tell that others were tried.
+    if port == 443 {
+        let hello = read_hello(&mut client)?;
+        if is_hello(&hello) {
+            let (answered, reply) = negotiate(server, || dial(host, port), &hello, host)?;
+            server = answered;
+            client.write_all(&reply)?;
+        } else {
+            server.write_all(&hello)?;
+        }
+    }
+
     let (mut from_server, mut to_client) = (server.try_clone()?, client.try_clone()?);
     thread::spawn(move || {
         let _ = io::copy(&mut from_server, &mut to_client);
         let _ = to_client.shutdown(Shutdown::Write);
     });
 
-    let result = send_hello(&mut client, &mut server, host)
-        .and_then(|()| io::copy(&mut client, &mut server).map(drop));
+    // Other ports may have the server speak first, so they get one attempt.
+    let first = if port == 443 {
+        Ok(())
+    } else {
+        read_hello(&mut client).and_then(|hello| {
+            if is_hello(&hello) {
+                write_hello(&mut server, &hello, host, methods(host)[0])
+            } else {
+                server.write_all(&hello)
+            }
+        })
+    };
+    let result = first.and_then(|()| io::copy(&mut client, &mut server).map(drop));
     let _ = server.shutdown(Shutdown::Write);
     result
 }
 
-/// Forwards the first message, split in two if it is a TLS ClientHello.
-fn send_hello(client: &mut TcpStream, server: &mut TcpStream, host: &str) -> io::Result<()> {
+/// The client's first TLS record, or just its first 5 bytes if it isn't one.
+fn read_hello(client: &mut TcpStream) -> io::Result<Vec<u8>> {
     let mut record = vec![0u8; 5];
     client.read_exact(&mut record)?;
     let len = u16::from_be_bytes([record[3], record[4]]) as usize;
     if record[0] != 0x16 || len > 16_640 {
-        return server.write_all(&record);
+        return Ok(record);
     }
     record.resize(5 + len, 0);
     client.read_exact(&mut record[5..])?;
-
-    write_hello(server, &record, host)
+    Ok(record)
 }
 
-/// Sends a ClientHello record the way the current mode does.
-pub fn write_hello(server: &mut impl Write, record: &[u8], host: &str) -> io::Result<()> {
-    let parts = split(record, host);
-    if FAST.load(Relaxed) {
+fn is_hello(record: &[u8]) -> bool {
+    record[0] == 0x16 && record.len() > 5
+}
+
+/// Which methods to use for `host`, best guess first.
+pub fn methods(host: &str) -> Vec<Method> {
+    if let Some(picked) = METHOD
+        .load(Relaxed)
+        .checked_sub(1)
+        .and_then(|i| METHODS.get(i))
+    {
+        return vec![*picked];
+    }
+    let mut all = METHODS.to_vec();
+    if let Some(known) = LEARNED.lock().ok().and_then(|l| l.get(host).copied()) {
+        all.sort_by_key(|&m| m != known);
+    }
+    all
+}
+
+/// Sends the hello each way in turn, on a fresh connection each time, until the
+/// server answers with a handshake. Returns that connection and what it said.
+fn negotiate(
+    mut server: TcpStream,
+    redial: impl Fn() -> io::Result<TcpStream>,
+    hello: &[u8],
+    host: &str,
+) -> io::Result<(TcpStream, Vec<u8>)> {
+    let methods = methods(host);
+    let mut failure = io::Error::other("no method got an answer");
+    for (n, &method) in methods.iter().enumerate() {
+        if n > 0 {
+            server = redial()?;
+        }
+        let last = n + 1 == methods.len();
+        let mut reply = [0u8; 4096];
+        let answer = server
+            .set_nodelay(true)
+            // Less patience while there is still something else to try.
+            .and_then(|()| {
+                server.set_read_timeout(Some(Duration::from_secs(if last { 15 } else { 5 })))
+            })
+            .and_then(|()| write_hello(&mut server, hello, host, method))
+            .and_then(|()| server.read(&mut reply));
+        match answer {
+            Ok(0) => {}
+            // shortcut: a filter that answers with its own TLS handshake counts as success.
+            Ok(len) if reply[0] == 0x16 || last => {
+                if reply[0] == 0x16
+                    && METHOD.load(Relaxed) == 0
+                    && let Ok(mut learned) = LEARNED.lock()
+                {
+                    learned.insert(host.into(), method);
+                }
+                server.set_read_timeout(None)?;
+                return Ok((server, reply[..len].to_vec()));
+            }
+            Ok(_) => {}
+            Err(e) => failure = e,
+        }
+    }
+    Err(failure)
+}
+
+/// Sends a ClientHello record broken up by `method`.
+pub fn write_hello(
+    server: &mut TcpStream,
+    record: &[u8],
+    host: &str,
+    method: Method,
+) -> io::Result<()> {
+    let parts = match method {
+        Method::Segments => {
+            let at = cut_point(record, host);
+            vec![record[..at].to_vec(), record[at..].to_vec()]
+        }
+        _ => split(record, host),
+    };
+    let pause = Duration::from_millis(30);
+    // A segment sent with a TTL of 1 dies at the first hop, so Windows sends it
+    // again after the rest has already gone. IPv6 has no TTL here, so it is skipped.
+    if let (Method::Disorder, [first, rest @ ..], Ok(ttl)) = (method, &parts[..], server.ttl()) {
+        server.set_ttl(1)?;
+        let sent = server.write_all(first);
+        thread::sleep(pause);
+        server.set_ttl(ttl)?;
+        sent?;
+        return server.write_all(&rest.concat());
+    }
+    let fast = FAST.load(Relaxed);
+    if fast && method == Method::Records {
         return server.write_all(&parts.concat());
     }
     for part in parts {
         server.write_all(&part)?;
-        thread::sleep(Duration::from_millis(30));
+        if !fast {
+            thread::sleep(pause);
+        }
     }
     Ok(())
+}
+
+/// The middle of the site name, or 1 if the name isn't there.
+fn cut_point(bytes: &[u8], host: &str) -> usize {
+    bytes
+        .windows(host.len().max(1))
+        .position(|w| w.eq_ignore_ascii_case(host.as_bytes()))
+        .map_or(1, |at| at + host.len() / 2)
+        .clamp(1, bytes.len() - 1)
 }
 
 /// Re-frames one TLS record as two, cutting through the middle of the site name.
@@ -130,11 +270,7 @@ fn split(record: &[u8], host: &str) -> Vec<Vec<u8>> {
     if body.len() < 2 || host.is_empty() {
         return vec![record.to_vec()];
     }
-    let cut = body
-        .windows(host.len())
-        .position(|w| w.eq_ignore_ascii_case(host.as_bytes()))
-        .map_or(1, |at| at + host.len() / 2)
-        .clamp(1, body.len() - 1);
+    let cut = cut_point(body, host);
     [&body[..cut], &body[cut..]]
         .map(|piece| {
             let mut out = record[..3].to_vec();
@@ -318,6 +454,29 @@ mod tests {
         assert_eq!(target("GET http://a.com/ HTTP/1.1\r\n"), None);
     }
 
+    /// A stand-in server that drops the first connection and answers the second.
+    #[test]
+    fn moves_to_the_next_method_and_remembers_it() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = server.local_addr().unwrap();
+        let seen = thread::spawn(move || {
+            drop(server.accept().unwrap());
+            let (mut second, _) = server.accept().unwrap();
+            let mut got = [0u8; 16];
+            second.read_exact(&mut got).unwrap();
+            second.write_all(&[0x16, 3, 3]).unwrap();
+            got
+        });
+        let hello = *b"\x16\x03\x01\x00\x0b.fake.test.";
+        let dial = || TcpStream::connect(addr);
+        let (_, reply) = negotiate(dial().unwrap(), dial, &hello, "fake.test").unwrap();
+        assert_eq!(reply[0], 0x16);
+        // The second method only splits the packet, so the bytes are untouched.
+        assert_eq!(seen.join().unwrap(), hello);
+        assert_eq!(methods("fake.test")[0], Method::Segments);
+        assert_eq!(methods("other.test")[0], Method::Records);
+    }
+
     #[test]
     fn reads_dns_answers() {
         let reply = |body: &str| addresses(&format!("HTTP/1.0 200 OK\r\n\r\n{body}"));
@@ -347,6 +506,11 @@ mod tests {
         let port = port().unwrap();
         for fast in [false, true] {
             FAST.store(fast, Relaxed);
+            for (n, method) in METHODS.iter().enumerate() {
+                METHOD.store(n + 1, Relaxed);
+                println!("{site} {method:?} fast={fast}: {}", reaches(port, &site));
+            }
+            METHOD.store(0, Relaxed);
             assert!(reaches(port, &site), "{site} failed, fast={fast}");
         }
     }

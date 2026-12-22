@@ -8,6 +8,8 @@ type Props = {
   setFast: (value: boolean) => void;
   secureDns: boolean;
   setSecureDns: (value: boolean) => void;
+  method: string;
+  setMethod: (value: string) => void;
   autoConnect: boolean;
   setAutoConnect: (value: boolean) => void;
 };
@@ -46,7 +48,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function Settings({ fast, setFast, secureDns, setSecureDns, autoConnect, setAutoConnect }: Props) {
+export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect }: Props) {
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   const [autostart, setAutostart] = useState(false);
   const [port, setPort] = useState<number | null>(null);
@@ -105,6 +107,14 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, autoConnect, 
             <option value="fast">Fast</option>
           </select>
         </Row>
+        <Row label="Method" hint="Automatic tries each on a site until one gets through, and remembers it until you quit.">
+          <select value={method} onChange={(e) => setMethod(e.target.value)} className={select}>
+            <option value="0">Automatic</option>
+            <option value="1">Split TLS records</option>
+            <option value="2">Split packets</option>
+            <option value="3">Out of order</option>
+          </select>
+        </Row>
         <Row
           label="Secure DNS"
           hint="For networks that give out wrong addresses. Names of sites you visit are sent, encrypted, to Cloudflare (Google if Cloudflare can't be reached) instead of your network's DNS."
@@ -115,7 +125,6 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, autoConnect, 
 
       <Group title="Fixed (can't be changed)">
         <dl className="divide-y">
-          <Fixed label="Method" value="TLS record split inside the site name" />
           <Fixed label="Local proxy" value={port ? `127.0.0.1:${port}` : "Starts when you connect"} />
           <Fixed label="Covers" value="HTTPS in apps that use the Windows proxy" />
           <Fixed label="Not covered" value="Games and voice chat (UDP)" />

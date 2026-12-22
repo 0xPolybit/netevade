@@ -13,7 +13,8 @@ use tauri::Manager;
 static SWITCHING: Mutex<()> = Mutex::new(());
 
 #[tauri::command]
-fn set_options(fast: bool, secure_dns: bool) {
+fn set_options(fast: bool, secure_dns: bool, method: usize) {
+    proxy::METHOD.store(method, Relaxed);
     proxy::FAST.store(fast, Relaxed);
     proxy::SECURE_DNS.store(secure_dns, Relaxed);
 }

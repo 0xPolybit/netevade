@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use native_tls::TlsConnector;
 
-use crate::proxy;
+use crate::proxy::{self, Method};
 
 const TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Splits the first TLS record written, as the proxy would.
+/// Breaks up the first TLS record written, as the proxy would.
 struct Split<'a> {
     tcp: TcpStream,
-    host: Option<&'a str>,
+    hello: Option<(&'a str, Method)>,
 }
 
 impl Read for Split<'_> {
@@ -25,9 +25,9 @@ impl Read for Split<'_> {
 
 impl Write for Split<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        match self.host.take() {
-            Some(host) if buf.len() > 5 && buf[0] == 0x16 => {
-                proxy::write_hello(&mut self.tcp, buf, host)?;
+        match self.hello.take() {
+            Some((host, method)) if buf.len() > 5 && buf[0] == 0x16 => {
+                proxy::write_hello(&mut self.tcp, buf, host, method)?;
                 Ok(buf.len())
             }
             _ => self.tcp.write(buf),
@@ -45,14 +45,14 @@ fn open(ips: &[IpAddr]) -> Option<TcpStream> {
 }
 
 /// True if a TLS handshake completes with a certificate that matches `host`.
-fn handshake(host: &str, ips: &[IpAddr], split: bool) -> bool {
+fn handshake(host: &str, ips: &[IpAddr], method: Option<Method>) -> bool {
     let attempt = || -> Option<()> {
         let tcp = open(ips)?;
         tcp.set_read_timeout(Some(TIMEOUT)).ok()?;
         tcp.set_nodelay(true).ok()?;
         let stream = Split {
             tcp,
-            host: split.then_some(host),
+            hello: method.map(|m| (host, m)),
         };
         TlsConnector::new()
             .ok()?
@@ -63,24 +63,31 @@ fn handshake(host: &str, ips: &[IpAddr], split: bool) -> bool {
     attempt().is_some()
 }
 
-/// "works", "name" (the split gets past it), "dns" (needs Secure DNS),
+/// True if any method the proxy would use gets through.
+fn gets_past(host: &str, ips: &[IpAddr]) -> bool {
+    proxy::methods(host)
+        .into_iter()
+        .any(|m| handshake(host, ips, Some(m)))
+}
+
+/// "works", "name" (the proxy gets past it), "dns" (needs Secure DNS),
 /// "address" or "failed".
 pub fn site(host: &str) -> &'static str {
     let system: Vec<IpAddr> = (host, 443)
         .to_socket_addrs()
         .map(|addrs| addrs.map(|a| a.ip()).collect())
         .unwrap_or_default();
-    if handshake(host, &system, false) {
+    if handshake(host, &system, None) {
         return "works";
     }
-    if handshake(host, &system, true) {
+    if gets_past(host, &system) {
         return "name";
     }
     // Only now ask Cloudflare for the real address.
     let Some(real) = proxy::lookup(host) else {
         return "failed";
     };
-    if handshake(host, &real, false) || handshake(host, &real, true) {
+    if handshake(host, &real, None) || gets_past(host, &real) {
         "dns"
     } else if open(&real).is_none() {
         "address"
