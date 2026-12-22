@@ -89,8 +89,8 @@ Status always pairs colour **with an icon and a word**, never colour alone:
 | IP blocked | danger | `BrickWall` | "Blocked by address" |
 | DNS poisoned | warning | `Globe` | "DNS problem" |
 | Checking | info | spinner | "Checking…" |
-| Bypass on | primary | `Power` | "On" |
-| Bypass off | `muted-foreground` | `Power` | "Off" |
+| Bypass on | primary | `Power` | "Connected" |
+| Bypass off | `muted-foreground` | `Power` | "Disconnected" |
 
 ## 3. Typography
 
@@ -127,7 +127,10 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 ## 6. Layout
 
 - Window: default 960×640, minimum 720×480.
-- Main view: big ON/OFF control and one-line status at the top, the service grid below, secondary actions at the bottom. Expert settings live behind a disclosure, not on the main screen.
+- Modelled on Cloudflare WARP: one calm screen with one job.
+- **Sidebar** (192px, left): Home, Services, Settings, About.
+- **Home:** logo, name, one large round connect/disconnect button, one-word status. Nothing else competes with it. Off = `card` with a muted icon, on = `primary`.
+- Service status lives on the Services page. Expert settings live behind a disclosure in Settings.
 - One primary (cobalt) button per view.
 
 ---
