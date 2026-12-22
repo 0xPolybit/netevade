@@ -1,0 +1,143 @@
+import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+type Verdict = "works" | "name" | "dns" | "address" | "failed";
+export type Results = Record<string, Verdict | "checking">;
+
+const SERVICES: Record<string, string> = {
+  "www.youtube.com": "YouTube",
+  "www.twitch.tv": "Twitch",
+  "discord.com": "Discord",
+  "store.steampowered.com": "Steam",
+  "www.epicgames.com": "Epic Games",
+  "www.roblox.com": "Roblox",
+  "www.instagram.com": "Instagram",
+  "www.tiktok.com": "TikTok",
+  "x.com": "X",
+  "www.reddit.com": "Reddit",
+  "open.spotify.com": "Spotify",
+  "github.com": "GitHub",
+};
+
+const STATUS = {
+  checking: { icon: LoaderCircle, label: "Checking…", color: "text-info-text" },
+  works: { icon: CircleCheck, label: "Works", color: "text-success-text" },
+  name: { icon: Lock, label: "Blocked by name", color: "text-warning-text" },
+  dns: { icon: Globe, label: "DNS problem", color: "text-warning-text" },
+  address: { icon: BrickWall, label: "Blocked by address", color: "text-destructive-text" },
+  failed: { icon: CircleX, label: "Couldn't reach", color: "text-destructive-text" },
+};
+
+const button = "h-9 rounded-lg px-4 text-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
+
+type Props = {
+  checks: Results;
+  setChecks: Dispatch<SetStateAction<Results>>;
+  secureDns: boolean;
+};
+
+export function Services({ checks, setChecks, secureDns }: Props) {
+  const [site, setSite] = useState("");
+  const [error, setError] = useState("");
+  const busy = Object.values(checks).includes("checking");
+  // Sites typed by the user go on top, newest first.
+  const hosts = [...Object.keys(checks).filter((h) => !(h in SERVICES)).reverse(), ...Object.keys(SERVICES)];
+
+  const hints: Partial<Record<Verdict, string>> = {
+    name: "NetEvade gets past this when connected.",
+    dns: secureDns ? "Secure DNS takes care of this when connected." : "Turn on Secure DNS in Settings.",
+    address: "NetEvade can't fix this yet.",
+    failed: "The site may be down, or you're offline.",
+  };
+
+  function check(host: string) {
+    setChecks((c) => ({ ...c, [host]: "checking" }));
+    invoke<Verdict>("check_site", { host }).then(
+      (verdict) => setChecks((c) => ({ ...c, [host]: verdict })),
+      (e) => {
+        setError(String(e));
+        setChecks(({ [host]: _, ...rest }) => rest);
+      },
+    );
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    const text = site.trim();
+    try {
+      // Accepts a bare name or a pasted link.
+      check(new URL(text.includes("://") ? text : `https://${text}`).hostname);
+      setSite("");
+    } catch {
+      setError("That doesn't look like a site name.");
+    }
+  }
+
+  return (
+    <div className="w-full max-w-xl">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold tracking-tight">Services</h1>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setError("");
+            hosts.forEach(check);
+          }}
+          className={cn(button, "bg-primary text-primary-foreground")}
+        >
+          {busy ? "Checking…" : "Check all"}
+        </button>
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare. Only
+        websites are tested, not game or voice traffic.
+      </p>
+
+      <form onSubmit={submit} className="mt-4 flex gap-2">
+        <input
+          value={site}
+          onChange={(e) => setSite(e.target.value)}
+          aria-label="Site to check"
+          placeholder="Check another site, like example.com"
+          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm outline-ring select-text focus-visible:outline-2 focus-visible:outline-offset-2"
+        />
+        <button type="submit" disabled={!site.trim()} className={cn(button, "border bg-card")}>
+          Check
+        </button>
+      </form>
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-destructive-text">
+          {error}
+        </p>
+      )}
+
+      <ul aria-live="polite" className="mt-4 divide-y rounded-xl border bg-card">
+        {hosts.map((host) => {
+          const state = checks[host];
+          const status = state && STATUS[state];
+          const hint = state && state !== "checking" && hints[state];
+          return (
+            <li key={host} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate text-sm">{SERVICES[host] ?? host}</span>
+                {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+              </span>
+              {status ? (
+                <span className={cn("flex shrink-0 items-center gap-1.5 text-sm", status.color)}>
+                  <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
+                  {status.label}
+                </span>
+              ) : (
+                <span className="shrink-0 text-sm text-muted-foreground">Not checked</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

@@ -1,4 +1,5 @@
 mod autostart;
+mod check;
 mod glow;
 mod proxy;
 mod sysproxy;
@@ -30,6 +31,16 @@ fn set_autostart(on: bool) -> Result<(), String> {
 #[tauri::command]
 fn proxy_port() -> Option<u16> {
     proxy::running_port()
+}
+
+#[tauri::command]
+async fn check_site(host: String) -> Result<&'static str, String> {
+    if !proxy::is_name(&host) {
+        return Err("That doesn't look like a site name.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || check::site(&host))
+        .await
+        .map_err(|e| format!("Couldn't run the check: {e}"))
 }
 
 #[tauri::command(async)]
@@ -87,6 +98,7 @@ pub fn run() {
             autostart,
             set_autostart,
             proxy_port,
+            check_site,
             glow::pulse
         ])
         .build(tauri::generate_context!())

@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Services, type Results } from "@/components/Services";
 import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
 const PAGES = [
   { name: "Home", icon: House },
-  { name: "Services", icon: LayoutGrid, note: "Pick which services to unblock. Coming soon." },
+  { name: "Services", icon: LayoutGrid },
   { name: "Settings", icon: Settings },
   { name: "About", icon: Info, note: `NetEvade ${version}. Everything runs on your device.` },
 ];
@@ -23,6 +24,8 @@ function App() {
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Held here so results survive switching pages.
+  const [checks, setChecks] = useState<Results>({});
   const [fast, setFast] = useState(() => localStorage.getItem("fast") === "1");
   const [secureDns, setSecureDns] = useState(() => localStorage.getItem("secureDns") === "1");
 
@@ -141,6 +144,8 @@ function App() {
               Covers browsers and apps that use the Windows proxy. Games and voice chat aren't covered yet.
             </p>
           </>
+        ) : page.name === "Services" ? (
+          <Services {...{ checks, setChecks, secureDns }} />
         ) : page.name === "Settings" ? (
           <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, autoConnect, setAutoConnect }} />
         ) : (

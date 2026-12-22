@@ -108,7 +108,12 @@ fn send_hello(client: &mut TcpStream, server: &mut TcpStream, host: &str) -> io:
     record.resize(5 + len, 0);
     client.read_exact(&mut record[5..])?;
 
-    let parts = split(&record, host);
+    write_hello(server, &record, host)
+}
+
+/// Sends a ClientHello record the way the current mode does.
+pub fn write_hello(server: &mut impl Write, record: &[u8], host: &str) -> io::Result<()> {
+    let parts = split(record, host);
     if FAST.load(Relaxed) {
         return server.write_all(&parts.concat());
     }
@@ -159,16 +164,22 @@ fn dial(host: &str, port: u16) -> io::Result<TcpStream> {
     Err(last)
 }
 
+/// A plain host name. Names go into request lines, so nothing else gets through.
+pub fn is_name(host: &str) -> bool {
+    host.len() <= 253
+        && host.contains('.')
+        && host.parse::<IpAddr>().is_err()
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
+}
+
 type Cache = HashMap<String, (Instant, Vec<IpAddr>)>;
 
 /// DNS over HTTPS. None means "use the system resolver".
-fn lookup(host: &str) -> Option<Vec<IpAddr>> {
+pub fn lookup(host: &str) -> Option<Vec<IpAddr>> {
     static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
-    // The name goes into a request line, so refuse anything but hostname characters.
-    let plain = host
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b));
-    if !plain || !host.contains('.') || host.parse::<IpAddr>().is_ok() {
+    if !is_name(host) {
         return None;
     }
     let cached = CACHE.lock().ok()?.get(host).cloned();
