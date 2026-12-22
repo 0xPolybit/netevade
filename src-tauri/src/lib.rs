@@ -73,9 +73,11 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
-        .setup(|_| {
+        .setup(|app| {
             // Clears anything a previous run left behind.
             sysproxy::restore()?;
+            // Decoration only: the app works without it.
+            let _ = glow::prepare(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -90,9 +92,16 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
-    app.run(|_, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app, event| match event {
+        // The hidden overlay windows would otherwise keep the app running.
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::Destroyed,
+            ..
+        } if label == "main" => app.exit(0),
+        tauri::RunEvent::Exit => {
             let _ = sysproxy::restore();
         }
+        _ => {}
     });
 }

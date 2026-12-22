@@ -11,6 +11,10 @@ const glow = getCurrentWindow().label.startsWith("glow");
 if (glow) document.body.style.background = "transparent";
 else initTheme();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>{glow ? <div className="edge-glow" /> : <App />}</React.StrictMode>,
-);
+// An overlay stays empty until glow.rs adds the pulse.
+if (!glow)
+  ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+    <React.StrictMode>
+      <App />
+    </React.StrictMode>,
+  );

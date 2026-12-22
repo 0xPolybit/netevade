@@ -121,7 +121,7 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 - Default: **150–200 ms, ease-out** for hover, press, open. Exits faster than entries.
 - Use CSS transitions for simple hover/fade. Use [motion](https://motion.dev) only for springs, layout or exit animations.
 - The main ON/OFF toggle may use a spring; nothing else should bounce.
-- **Connect pulse:** pressing Connect pulses `primary` in from the edges of every monitor for 1.4 s (two beats; one soft fade with reduced motion). It is click-through and never takes focus. This is the one glow in the app.
+- **Connect pulse:** pressing Connect fades `primary` in from the edges of every monitor and out again, once, over 1.2 s. It starts on the click. It is click-through and never takes focus. This is the one glow in the app.
 - Honour `prefers-reduced-motion`: drop movement, keep opacity.
 - No decorative looping animation in the main window. A status spinner while checking is fine.
 
