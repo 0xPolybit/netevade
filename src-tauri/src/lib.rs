@@ -1,4 +1,5 @@
 mod autostart;
+mod glow;
 mod proxy;
 mod sysproxy;
 
@@ -83,7 +84,8 @@ pub fn run() {
             disconnect,
             autostart,
             set_autostart,
-            proxy_port
+            proxy_port,
+            glow::pulse
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

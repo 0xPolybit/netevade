@@ -47,6 +47,8 @@ function App() {
   async function toggle() {
     setBusy(true);
     setError("");
+    // Decoration only, so a failure must not stop the connect.
+    if (!on) invoke("pulse").catch(console.error);
     try {
       await invoke(on ? "disconnect" : "connect");
       setOn(!on);
