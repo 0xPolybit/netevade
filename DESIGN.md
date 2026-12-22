@@ -26,10 +26,10 @@ The visual design system for NetEvade. Tokens live in [`src/index.css`](src/inde
 
 Source: [`src/assets/logo.svg`](src/assets/logo.svg). App icons in `src-tauri/icons/` are generated from it with `pnpm tauri icon src/assets/logo.svg`.
 
-- **Idea:** a connection (white line) **hops over** a wall (faded bar) and carries on (arrow). That's what the app does: the filter stays where it is, and your connection gets past it.
-- **Construction:** 1024 grid, cobalt tile with `rx=232` (iOS-style squircle feel), 88px round-capped strokes, wall at 40% white.
-- **Use:** the tile version everywhere (app icon, tray, favicon, website). It still reads at 32px. Don't recolour, stretch or add effects. Keep clear space of at least 1/8 of the tile size around it.
-- **Tray:** for ON/OFF tray states, use the same mark: cobalt tile = on, grey tile (`muted-foreground`) = off, amber tile = degraded. *(To make when the tray is built.)*
+- **Idea:** a **lane change**. The white line is your connection: it moves out of the lane the filter is watching and carries on. The faded dot is the filter, left sitting on the old lane. It's the same picture as a lane-change road sign, so it reads without explanation, and it nods to "sidestepping" the block.
+- **Construction:** 1024 grid. Cobalt tile, `rx=232`. One path, 104px stroke, round caps: lower lane at y=632, upper lane at y=392, a smooth S-step between. Dot r=60 at 40% white, sitting on the lower lane under the upper line.
+- **Use:** the tile version everywhere (app icon, favicon, website). It still reads at 16px. Don't recolour the tile, stretch it, or add effects. Keep clear space of at least 1/8 of the tile size around it.
+- **Tray states:** keep the mark and change only the **dot**: white 40% = on and all good, `warning` = degraded / checking failed, `destructive` = blocked. Bypass off = whole tile in `muted-foreground` grey. *(To make when the tray is built.)*
 
 ## 2. Colour
 

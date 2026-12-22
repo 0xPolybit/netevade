@@ -1,11 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <title>NetEvade</title>
   <rect width="1024" height="1024" rx="232" fill="#3D5AFE"/>
-  <g transform="translate(0 -140)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="88">
-    <!-- the filter: a wall standing across the connection's path -->
-    <path d="M420 650 V810" stroke="#FFFFFF" stroke-opacity="0.4"/>
-    <!-- the connection: hops over the wall and carries on -->
-    <path d="M196 690 H240 A180 180 0 0 1 600 690 H812" stroke="#FFFFFF"/>
-    <path d="M722 600 L812 690 L722 780" stroke="#FFFFFF"/>
-  </g>
+  <!-- the connection: changes lane before the filter and carries on -->
+  <path d="M208 632 H392 C480 632 488 392 576 392 H816" fill="none" stroke="#FFFFFF" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- the filter: left sitting on the old lane -->
+  <circle cx="744" cy="632" r="60" fill="#FFFFFF" fill-opacity="0.4"/>
 </svg>
