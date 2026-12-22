@@ -43,6 +43,14 @@ async fn check_site(host: String) -> Result<&'static str, String> {
         .map_err(|e| format!("Couldn't run the check: {e}"))
 }
 
+/// False when neither resolver answers. Successes are cached, so polling is cheap.
+#[tauri::command]
+async fn secure_dns_ok() -> bool {
+    tauri::async_runtime::spawn_blocking(|| proxy::lookup("example.com").is_some())
+        .await
+        .unwrap_or(false)
+}
+
 #[tauri::command(async)]
 fn connect() -> Result<(), String> {
     let _guard = SWITCHING.lock().unwrap_or_else(|e| e.into_inner());
@@ -99,6 +107,7 @@ pub fn run() {
             set_autostart,
             proxy_port,
             check_site,
+            secure_dns_ok,
             glow::pulse
         ])
         .build(tauri::generate_context!())

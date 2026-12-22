@@ -3,10 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Verdict = "works" | "name" | "dns" | "address" | "failed";
+export type Verdict = "works" | "name" | "dns" | "address" | "failed";
 export type Results = Record<string, Verdict | "checking">;
 
-const SERVICES: Record<string, string> = {
+export const SERVICES: Record<string, string> = {
   "www.youtube.com": "YouTube",
   "www.twitch.tv": "Twitch",
   "discord.com": "Discord",
@@ -32,6 +32,17 @@ const STATUS = {
 
 const button = "h-9 rounded-lg px-4 text-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
 
+export function check(host: string, setChecks: Props["setChecks"]) {
+  setChecks((c) => ({ ...c, [host]: "checking" }));
+  return invoke<Verdict>("check_site", { host }).then(
+    (verdict) => setChecks((c) => ({ ...c, [host]: verdict })),
+    (e) => {
+      setChecks(({ [host]: _, ...rest }) => rest);
+      throw e;
+    },
+  );
+}
+
 type Props = {
   checks: Results;
   setChecks: Dispatch<SetStateAction<Results>>;
@@ -52,16 +63,7 @@ export function Services({ checks, setChecks, secureDns }: Props) {
     failed: "The site may be down, or you're offline.",
   };
 
-  function check(host: string) {
-    setChecks((c) => ({ ...c, [host]: "checking" }));
-    invoke<Verdict>("check_site", { host }).then(
-      (verdict) => setChecks((c) => ({ ...c, [host]: verdict })),
-      (e) => {
-        setError(String(e));
-        setChecks(({ [host]: _, ...rest }) => rest);
-      },
-    );
-  }
+  const run = (host: string) => check(host, setChecks).catch((e) => setError(String(e)));
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -69,7 +71,7 @@ export function Services({ checks, setChecks, secureDns }: Props) {
     const text = site.trim();
     try {
       // Accepts a bare name or a pasted link.
-      check(new URL(text.includes("://") ? text : `https://${text}`).hostname);
+      run(new URL(text.includes("://") ? text : `https://${text}`).hostname);
       setSite("");
     } catch {
       setError("That doesn't look like a site name.");
@@ -85,7 +87,7 @@ export function Services({ checks, setChecks, secureDns }: Props) {
           disabled={busy}
           onClick={() => {
             setError("");
-            hosts.forEach(check);
+            hosts.forEach(run);
           }}
           className={cn(button, "bg-primary text-primary-foreground")}
         >
@@ -93,7 +95,7 @@ export function Services({ checks, setChecks, secureDns }: Props) {
         </button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare. Only
+        A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google. Only
         websites are tested, not game or voice traffic.
       </p>
 

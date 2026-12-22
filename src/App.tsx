@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, Zap } from "lucide-react";
+import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Services, type Results } from "@/components/Services";
+import { check, Services, SERVICES, type Results } from "@/components/Services";
 import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
@@ -15,6 +15,8 @@ const PAGES = [
 
 // Effects run twice in development; connect only once per launch.
 let launched = false;
+// Look for DNS blocking once per launch.
+let scanned = false;
 
 const focusRing = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -26,6 +28,10 @@ function App() {
   const [error, setError] = useState("");
   // Held here so results survive switching pages.
   const [checks, setChecks] = useState<Results>({});
+  const [dnsDown, setDnsDown] = useState(false);
+  const [declined, setDeclined] = useState(false);
+  const poisoned = Object.keys(checks).find((host) => checks[host] === "dns");
+
   const [fast, setFast] = useState(() => localStorage.getItem("fast") === "1");
   const [secureDns, setSecureDns] = useState(() => localStorage.getItem("secureDns") === "1");
 
@@ -42,6 +48,19 @@ function App() {
   }, [fast, secureDns]);
 
   useEffect(() => {
+    setDnsDown(false);
+    if (!on || !secureDns) return;
+    let live = true;
+    const probe = () => invoke<boolean>("secure_dns_ok").then((ok) => live && setDnsDown(!ok), console.error);
+    probe();
+    const timer = setInterval(probe, 30_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [on, secureDns]);
+
+  useEffect(() => {
     if (launched) return;
     launched = true;
     if (autoConnect) invoke("set_options", { fast, secureDns }).then(toggle);
@@ -55,6 +74,10 @@ function App() {
     try {
       await invoke(on ? "disconnect" : "connect");
       setOn(!on);
+      if (!on && !secureDns && !scanned) {
+        scanned = true;
+        Object.keys(SERVICES).forEach((host) => check(host, setChecks).catch(console.error));
+      }
     } catch (e) {
       setError(String(e));
     }
@@ -138,6 +161,28 @@ function App() {
                 <p role="alert" className="mt-2 max-w-sm text-center text-sm text-destructive-text">
                   {error}
                 </p>
+              )}
+              {dnsDown && (
+                <p role="alert" className="mt-3 flex max-w-sm gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-text">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Secure DNS can't be reached, so your network's DNS is being used.
+                </p>
+              )}
+              {on && !secureDns && !declined && poisoned && (
+                <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
+                  <p>Your network gives a wrong address for {SERVICES[poisoned] ?? poisoned}. Secure DNS fixes that.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Names of sites you visit would be sent, encrypted, to Cloudflare or Google.
+                  </p>
+                  <div className="mt-3 flex justify-center gap-2">
+                    <button type="button" onClick={() => setSecureDns(true)} className={cn("h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent", focusRing)}>
+                      Turn on Secure DNS
+                    </button>
+                    <button type="button" onClick={() => setDeclined(true)} className={cn("h-9 rounded-lg px-4 text-muted-foreground hover:bg-muted", focusRing)}>
+                      Not now
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
             <p className="text-xs text-muted-foreground">

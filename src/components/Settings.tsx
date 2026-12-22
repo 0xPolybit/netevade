@@ -107,7 +107,7 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, autoConnect, 
         </Row>
         <Row
           label="Secure DNS"
-          hint="For networks that give out wrong addresses. Names of sites you visit are sent, encrypted, to Cloudflare instead of your network's DNS."
+          hint="For networks that give out wrong addresses. Names of sites you visit are sent, encrypted, to Cloudflare (Google if Cloudflare can't be reached) instead of your network's DNS."
         >
           <input type="checkbox" checked={secureDns} onChange={(e) => setSecureDns(e.target.checked)} className={checkbox} />
         </Row>
@@ -119,7 +119,7 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, autoConnect, 
           <Fixed label="Local proxy" value={port ? `127.0.0.1:${port}` : "Starts when you connect"} />
           <Fixed label="Covers" value="HTTPS in apps that use the Windows proxy" />
           <Fixed label="Not covered" value="Games and voice chat (UDP)" />
-          <Fixed label="Secure DNS provider" value="Cloudflare (1.1.1.1)" />
+          <Fixed label="Secure DNS provider" value="Cloudflare (1.1.1.1), then Google (8.8.8.8)" />
           <Fixed label="Administrator rights" value="Not needed" />
           <Fixed label="Telemetry" value="None" />
           <Fixed label="Version" value={version} />

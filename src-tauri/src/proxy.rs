@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -13,7 +13,7 @@ use native_tls::TlsConnector;
 
 /// Fast: both records in one packet. Otherwise each record is sent on its own.
 pub static FAST: AtomicBool = AtomicBool::new(false);
-/// Opt-in: look names up over HTTPS at Cloudflare instead of the network's DNS.
+/// Opt-in: look names up over HTTPS (see `RESOLVERS`) instead of the network's DNS.
 pub static SECURE_DNS: AtomicBool = AtomicBool::new(false);
 
 static PORT: Mutex<Option<u16>> = Mutex::new(None);
@@ -189,7 +189,10 @@ pub fn lookup(host: &str) -> Option<Vec<IpAddr>> {
             return Some(ips);
         }
     }
-    let ips = ask_cloudflare(host)?;
+    let ips = ask(host)?;
+    if ips.is_empty() {
+        return None;
+    }
     CACHE
         .lock()
         .ok()?
@@ -197,33 +200,67 @@ pub fn lookup(host: &str) -> Option<Vec<IpAddr>> {
     Some(ips)
 }
 
-fn ask_cloudflare(host: &str) -> Option<Vec<IpAddr>> {
-    let addr = SocketAddr::from(([1, 1, 1, 1], 443));
-    let timeout = Duration::from_secs(5);
-    let tcp = TcpStream::connect_timeout(&addr, timeout).ok()?;
-    tcp.set_read_timeout(Some(timeout)).ok()?;
-    let mut tls = TlsConnector::new()
+/// Address, TLS name and path of each DNS-over-HTTPS service.
+const RESOLVERS: [([u8; 4], &str, &str); 2] = [
+    ([1, 1, 1, 1], "cloudflare-dns.com", "/dns-query"),
+    ([8, 8, 8, 8], "dns.google", "/resolve"),
+];
+
+/// Asks the resolver that last answered, then the other. None if neither does.
+fn ask(host: &str) -> Option<Vec<IpAddr>> {
+    static PREFERRED: AtomicUsize = AtomicUsize::new(0);
+    // With both unreachable, don't make every new tunnel wait for them again.
+    static GAVE_UP: Mutex<Option<Instant>> = Mutex::new(None);
+    if GAVE_UP
+        .lock()
         .ok()?
-        .connect("cloudflare-dns.com", tcp)
-        .ok()?;
+        .is_some_and(|at| at.elapsed() < Duration::from_secs(25))
+    {
+        return None;
+    }
+    let first = PREFERRED.load(Relaxed);
+    let answer = (0..RESOLVERS.len()).find_map(|n| {
+        let at = (first + n) % RESOLVERS.len();
+        let ips = query(RESOLVERS[at], host)?;
+        PREFERRED.store(at, Relaxed);
+        Some(ips)
+    });
+    *GAVE_UP.lock().ok()? = answer.is_none().then(Instant::now);
+    answer
+}
+
+fn query((ip, name, path): ([u8; 4], &str, &str), host: &str) -> Option<Vec<IpAddr>> {
+    // Both resolvers must fit inside the 10s that `reaches` waits.
+    let timeout = Duration::from_secs(3);
+    let tcp = TcpStream::connect_timeout(&SocketAddr::from((ip, 443)), timeout).ok()?;
+    tcp.set_read_timeout(Some(timeout)).ok()?;
+    let mut tls = TlsConnector::new().ok()?.connect(name, tcp).ok()?;
     write!(
         tls,
-        "GET /dns-query?name={host}&type=A HTTP/1.0\r\nHost: cloudflare-dns.com\r\n\
+        "GET {path}?name={host}&type=A HTTP/1.0\r\nHost: {name}\r\n\
          Accept: application/dns-json\r\n\r\n"
     )
     .ok()?;
     let mut reply = Vec::new();
     // An unclean TLS close still leaves a complete body behind.
     let _ = tls.take(65_536).read_to_end(&mut reply);
-    let reply = String::from_utf8_lossy(&reply);
+    addresses(&String::from_utf8_lossy(&reply))
+}
+
+/// None if the reply isn't a DNS answer. Empty if the name has no address.
+fn addresses(reply: &str) -> Option<Vec<IpAddr>> {
     let json: serde_json::Value = serde_json::from_str(reply.split_once("\r\n\r\n")?.1).ok()?;
-    let ips: Vec<IpAddr> = json["Answer"]
-        .as_array()?
-        .iter()
-        .filter(|a| a["type"] == 1)
-        .filter_map(|a| a["data"].as_str()?.parse().ok())
-        .collect();
-    (!ips.is_empty()).then_some(ips)
+    // 0 is success, 3 is "no such name"; anything else is the resolver failing.
+    if !matches!(json["Status"].as_u64(), Some(0 | 3)) {
+        return None;
+    }
+    let answers = json["Answer"].as_array().into_iter().flatten();
+    Some(
+        answers
+            .filter(|a| a["type"] == 1)
+            .filter_map(|a| a["data"].as_str()?.parse().ok())
+            .collect(),
+    )
 }
 
 /// True if a real TLS handshake with `host` completes through the proxy.
@@ -279,6 +316,26 @@ mod tests {
         );
         assert_eq!(target("CONNECT [::1]:443 HTTP/1.1\r\n"), Some(("::1", 443)));
         assert_eq!(target("GET http://a.com/ HTTP/1.1\r\n"), None);
+    }
+
+    #[test]
+    fn reads_dns_answers() {
+        let reply = |body: &str| addresses(&format!("HTTP/1.0 200 OK\r\n\r\n{body}"));
+        let ok =
+            r#"{"Status":0,"Answer":[{"type":5,"data":"a.net."},{"type":1,"data":"1.2.3.4"}]}"#;
+        assert_eq!(reply(ok), Some(vec![IpAddr::from([1, 2, 3, 4])]));
+        assert_eq!(reply(r#"{"Status":3}"#), Some(vec![]));
+        assert_eq!(reply(r#"{"Status":2}"#), None);
+        assert_eq!(reply("<html>blocked</html>"), None);
+    }
+
+    #[test]
+    #[ignore = "needs the internet"]
+    fn both_resolvers_answer() {
+        for resolver in RESOLVERS {
+            let ips = query(resolver, "example.com");
+            assert!(ips.is_some_and(|i| !i.is_empty()), "{}", resolver.1);
+        }
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored` on a blocking network.
