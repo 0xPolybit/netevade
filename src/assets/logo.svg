@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <title>NetEvade</title>
+  <rect width="1024" height="1024" rx="232" fill="#3D5AFE"/>
+  <g transform="translate(0 -140)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="88">
+    <!-- the filter: a wall standing across the connection's path -->
+    <path d="M420 650 V810" stroke="#FFFFFF" stroke-opacity="0.4"/>
+    <!-- the connection: hops over the wall and carries on -->
+    <path d="M196 690 H240 A180 180 0 0 1 600 690 H812" stroke="#FFFFFF"/>
+    <path d="M722 600 L812 690 L722 780" stroke="#FFFFFF"/>
+  </g>
+</svg>

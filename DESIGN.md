@@ -2,7 +2,7 @@
 
 The visual design system for NetEvade. Tokens live in [`src/index.css`](src/index.css); this file explains them and sets the rules.
 
-**Look:** minimalist, rounded, professional. A calm utility that people leave running in the tray. It should feel trustworthy and quiet, with one confident accent colour.
+**Look:** minimalist, rounded, professional. A calm utility that people leave running in the tray. It should feel trustworthy and quiet, with one confident accent colour: cobalt.
 
 ---
 
@@ -10,46 +10,87 @@ The visual design system for NetEvade. Tokens live in [`src/index.css`](src/inde
 
 | | |
 |---|---|
-| **Primary** | `#FF5C00`: `oklch(0.684 0.212 40.6)` |
+| **Primary** | **Cobalt `#3D5AFE`**: `oklch(0.555 0.243 268.8)` |
 | **Font** | [Manrope](https://fonts.google.com/specimen/Manrope) (variable, bundled locally via `@fontsource-variable/manrope`, so it works offline) |
 | **Shape** | Rounded. Base radius `14px` |
 | **Mode** | Light and dark, following the OS by default |
 
+### Why cobalt
+
+- **It never gets confused with a status colour.** This app's main job is showing status: works (green), warning (amber), blocked (red). Cobalt's hue (~269°) is the furthest from all three (green ~150°, amber ~75°, red ~25°). The earlier orange (#FF5C00) sat between amber and red, so an "ON" button could look like a warning.
+- **It holds up for colour-blind users.** Blue stays distinct from red and green under protanopia and deuteranopia, the most common types.
+- **White text passes AA.** White on `#3D5AFE` is **5.1:1**, so primary buttons get normal white labels.
+- **It fits the product.** Blue reads as network, trust and "safe to leave running", without looking like a VPN brand. It's a cobalt, not the default Tailwind indigo (`#4F46E5`) that every template uses.
+
+### Logo
+
+Source: [`src/assets/logo.svg`](src/assets/logo.svg). App icons in `src-tauri/icons/` are generated from it with `pnpm tauri icon src/assets/logo.svg`.
+
+- **Idea:** a connection (white line) **hops over** a wall (faded bar) and carries on (arrow). That's what the app does: the filter stays where it is, and your connection gets past it.
+- **Construction:** 1024 grid, cobalt tile with `rx=232` (iOS-style squircle feel), 88px round-capped strokes, wall at 40% white.
+- **Use:** the tile version everywhere (app icon, tray, favicon, website). It still reads at 32px. Don't recolour, stretch or add effects. Keep clear space of at least 1/8 of the tile size around it.
+- **Tray:** for ON/OFF tray states, use the same mark: cobalt tile = on, grey tile (`muted-foreground`) = off, amber tile = degraded. *(To make when the tray is built.)*
+
 ## 2. Colour
 
-Use tokens only (`bg-primary`, `text-muted-foreground`, …). Never hard-code hex values in components.
+Use tokens only (`bg-primary`, `text-success-text`, `bg-destructive-soft`, …). Never hard-code hex values in components. All values live in [`src/index.css`](src/index.css).
+
+### Brand and neutrals
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `primary` | `#FF5C00` | `#FF5C00` | Main action, the ON state, focus ring, key highlights. **One primary element per view.** |
-| `primary-foreground` | near-black | near-black | Text/icons on a `primary` fill. |
-| `primary-strong` | `#B84300` | `#FF7A2E` | Orange **text** and links on the page background. |
-| `background` / `foreground` | warm off-white / near-black | warm near-black / off-white | Page. |
+| `primary` | `#3D5AFE` | `#3D5AFE` | Main action, the ON state, focus ring, selected tab. **One primary element per view.** |
+| `primary-foreground` | `#FFFFFF` | `#FFFFFF` | Text/icons on a `primary` fill (5.1:1). |
+| `primary-strong` | `#3046D9` | `#8FA3FF` | Cobalt **text** and links on the page background (7.0:1 / 6.8:1). |
+| `accent` / `accent-foreground` | `#EEF1FF` / `#3046D9` | `#1A1F3A` / `#8FA3FF` | Hover, selected rows, soft primary chips. |
+| `background` / `foreground` | cool off-white / near-black | cool near-black / off-white | Page. Neutrals carry a faint blue tint (hue 270) to sit with cobalt. |
 | `card`, `popover` | white | slightly raised dark | Surfaces. |
 | `muted` / `muted-foreground` | | | Secondary text, quiet fills. |
-| `accent` / `accent-foreground` | pale orange tint | dark orange tint | Hover and selected rows. |
-| `success` | green | green | "Works" status. |
-| `warning` | amber | amber | Degraded / partial. |
-| `destructive` | red | red | Blocked, errors, destructive actions. |
-| `border`, `input`, `ring` | | | Lines, fields, focus. |
+| `border`, `input`, `ring` | | | Lines, fields, focus (`ring` is cobalt). |
 
-### Contrast (WCAG AA)
+### Status (semantic) colours
 
-- White on `#FF5C00` is **3.1:1**. That fails AA for normal text. So `primary-foreground` is near-black (**6.3:1**). Don't put white body-size text on the orange.
-- `#FF5C00` text on white is also 3.1:1. Use `text-primary-strong` (`#B84300`, 5.5:1) for orange text on light backgrounds.
-- On dark backgrounds, `#FF5C00` text is fine (6.4:1); `primary-strong` switches to `#FF7A2E` (7.6:1).
+Each status has four tokens: **solid** (fills, icons, badges), **`-foreground`** (text on the solid), **`-soft`** (tinted background for banners/rows), **`-text`** (status-coloured text on the page or on `-soft`).
 
-### Status colours
+| Status | Meaning | Token | Light solid | Light text on solid | Light soft | Light text | Dark solid | Dark text on solid | Dark soft | Dark text |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Success** | Approved, works, connected, bypass on | `success` | `#15803D` | `#FFFFFF` | `#ECFDF3` | `#15803D` | `#22C55E` | `#0B1A10` | `#12251A` | `#4ADE80` |
+| **Warning** | Degraded, needs attention, fixable block, DNS problem | `warning` | `#F5A524` | `#1A1205` | `#FFF8E6` | `#B45309` | `#F5A524` | `#1A1205` | `#2A2110` | `#FBBF24` |
+| **Danger** | Rejected, failed, blocked by address, destructive action | `destructive` | `#DC2626` | `#FFFFFF` | `#FEF2F2` | `#B91C1C` | `#DC2626` | `#FFFFFF` | `#2A1515` | `#F87171` |
+| **Info** | Neutral news, tips, "checking…", updates | `info` | `#0369A1` | `#FFFFFF` | `#EFF8FF` | `#0369A1` | `#0369A1` | `#FFFFFF` | `#0F2230` | `#38BDF8` |
+
+Measured contrast (all pass WCAG AA 4.5:1 for normal text):
+
+| Pair | Ratio |
+|---|---|
+| White on `#3D5AFE` (primary) | 5.1:1 |
+| White on `#15803D` (success) | 5.0:1 |
+| `#1A1205` on `#F5A524` (warning) | 9.1:1 |
+| White on `#DC2626` (danger) | 4.8:1 |
+| White on `#0369A1` (info) | 5.9:1 |
+| `#15803D` on `#ECFDF3` · `#B45309` on `#FFF8E6` · `#B91C1C` on `#FEF2F2` · `#0369A1` on `#EFF8FF` | 4.8 · 4.7 · 5.9 · 5.5 |
+| Dark mode text on soft: `#4ADE80` · `#FBBF24` · `#F87171` · `#38BDF8` | 9.2 · 9.5 · 6.2 · 7.6 |
+
+Rules:
+
+- **Warning text is never amber `#F5A524` on a light background** (2.0:1). Use `text-warning-text` (`#B45309`).
+- **Warning fills take dark text**, not white.
+- **Info is sky, not cobalt.** Keep cobalt for actions and the ON state so "click me" and "FYI" never look the same.
+- Bright green (`#22C55E`) is for dark mode and icons only; on light backgrounds it's 2.3:1.
+
+### Status in the UI
 
 Status always pairs colour **with an icon and a word**, never colour alone:
 
-| State | Colour | Icon (lucide) | Label |
+| State | Status colour | Icon (lucide) | Label |
 |---|---|---|---|
-| Works | `success` | `CircleCheck` | "Works" |
-| SNI blocked, fixable | `warning` | `Lock` | "Blocked by name" |
-| IP blocked | `destructive` | `BrickWall` | "Blocked by address" |
-| DNS poisoned | `warning` | `Globe` | "DNS problem" |
-| Checking | `muted-foreground` | spinner | "Checking…" |
+| Works | success | `CircleCheck` | "Works" |
+| SNI blocked, fixable | warning | `Lock` | "Blocked by name" |
+| IP blocked | danger | `BrickWall` | "Blocked by address" |
+| DNS poisoned | warning | `Globe` | "DNS problem" |
+| Checking | info | spinner | "Checking…" |
+| Bypass on | primary | `Power` | "On" |
+| Bypass off | `muted-foreground` | `Power` | "Off" |
 
 ## 3. Typography
 
@@ -87,7 +128,7 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 
 - Window: default 960×640, minimum 720×480.
 - Main view: big ON/OFF control and one-line status at the top, the service grid below, secondary actions at the bottom. Expert settings live behind a disclosure, not on the main screen.
-- One primary (orange) button per view.
+- One primary (cobalt) button per view.
 
 ---
 
