@@ -1,0 +1,142 @@
+# DESIGN.md
+
+The visual design system for NetEvade. Tokens live in [`src/index.css`](src/index.css); this file explains them and sets the rules.
+
+**Look:** minimalist, rounded, professional. A calm utility that people leave running in the tray. It should feel trustworthy and quiet, with one confident accent colour.
+
+---
+
+## 1. Brand
+
+| | |
+|---|---|
+| **Primary** | `#FF5C00`: `oklch(0.684 0.212 40.6)` |
+| **Font** | [Manrope](https://fonts.google.com/specimen/Manrope) (variable, bundled locally via `@fontsource-variable/manrope`, so it works offline) |
+| **Shape** | Rounded. Base radius `14px` |
+| **Mode** | Light and dark, following the OS by default |
+
+## 2. Colour
+
+Use tokens only (`bg-primary`, `text-muted-foreground`, …). Never hard-code hex values in components.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `primary` | `#FF5C00` | `#FF5C00` | Main action, the ON state, focus ring, key highlights. **One primary element per view.** |
+| `primary-foreground` | near-black | near-black | Text/icons on a `primary` fill. |
+| `primary-strong` | `#B84300` | `#FF7A2E` | Orange **text** and links on the page background. |
+| `background` / `foreground` | warm off-white / near-black | warm near-black / off-white | Page. |
+| `card`, `popover` | white | slightly raised dark | Surfaces. |
+| `muted` / `muted-foreground` | | | Secondary text, quiet fills. |
+| `accent` / `accent-foreground` | pale orange tint | dark orange tint | Hover and selected rows. |
+| `success` | green | green | "Works" status. |
+| `warning` | amber | amber | Degraded / partial. |
+| `destructive` | red | red | Blocked, errors, destructive actions. |
+| `border`, `input`, `ring` | | | Lines, fields, focus. |
+
+### Contrast (WCAG AA)
+
+- White on `#FF5C00` is **3.1:1**. That fails AA for normal text. So `primary-foreground` is near-black (**6.3:1**). Don't put white body-size text on the orange.
+- `#FF5C00` text on white is also 3.1:1. Use `text-primary-strong` (`#B84300`, 5.5:1) for orange text on light backgrounds.
+- On dark backgrounds, `#FF5C00` text is fine (6.4:1); `primary-strong` switches to `#FF7A2E` (7.6:1).
+
+### Status colours
+
+Status always pairs colour **with an icon and a word**, never colour alone:
+
+| State | Colour | Icon (lucide) | Label |
+|---|---|---|---|
+| Works | `success` | `CircleCheck` | "Works" |
+| SNI blocked, fixable | `warning` | `Lock` | "Blocked by name" |
+| IP blocked | `destructive` | `BrickWall` | "Blocked by address" |
+| DNS poisoned | `warning` | `Globe` | "DNS problem" |
+| Checking | `muted-foreground` | spinner | "Checking…" |
+
+## 3. Typography
+
+Manrope only. Use weight and size for hierarchy, not extra fonts.
+
+| Role | Size / line height | Weight | Tailwind |
+|---|---|---|---|
+| Display (status headline) | 28 / 34 | 700 | `text-[28px] leading-[34px] font-bold tracking-tight` |
+| Title | 20 / 28 | 600 | `text-xl font-semibold tracking-tight` |
+| Body | 14 / 20 | 500 | `text-sm font-medium` |
+| Small / meta | 12 / 16 | 500 | `text-xs font-medium text-muted-foreground` |
+| Numbers (latency, counts) | any | 600 | add `tabular-nums` |
+| Code / flags (expert mode) | 13 / 20 | | `font-mono text-[13px]` (system mono) |
+
+- Sentence case everywhere. No ALL CAPS labels, no wide letter-spacing.
+- Body weight is 500, not 400. Manrope's 400 looks thin on Windows.
+
+## 4. Shape, spacing, elevation
+
+- **Radius:** `--radius: 14px`. Buttons and inputs `rounded-lg` (14px), cards `rounded-xl` (18px), dialogs and sheets `rounded-2xl` (24px), badges and toggles `rounded-full`.
+- **Spacing:** 4px grid. Common steps: 4, 8, 12, 16, 24, 32. Card padding 16–24. Gaps between sections 24–32.
+- **Elevation:** mostly flat. Separate surfaces with `border` and a slight background change. Shadows only on floating layers (popover, dialog, toast): one soft shadow, e.g. `shadow-lg shadow-black/5`.
+- **Density:** desktop utility. Rows 40–44px tall, hit targets ≥ 32px.
+- **Icons:** [lucide-react](https://lucide.dev), 16px inline, 20px in buttons, stroke 1.75–2.
+
+## 5. Motion
+
+- Default: **150–200 ms, ease-out** for hover, press, open. Exits faster than entries.
+- Use CSS transitions for simple hover/fade. Use [motion](https://motion.dev) only for springs, layout or exit animations.
+- The main ON/OFF toggle may use a spring; nothing else should bounce.
+- Honour `prefers-reduced-motion`: drop movement, keep opacity.
+- No decorative looping animation in the main window. A status spinner while checking is fine.
+
+## 6. Layout
+
+- Window: default 960×640, minimum 720×480.
+- Main view: big ON/OFF control and one-line status at the top, the service grid below, secondary actions at the bottom. Expert settings live behind a disclosure, not on the main screen.
+- One primary (orange) button per view.
+
+---
+
+## 7. Component libraries
+
+We mix libraries and pick **whatever fits the job best**. Code is copied into `src/components/` (shadcn style), so we own it and restyle it with our tokens.
+
+**Before picking:** run the [`pick-ui-library`](https://github.com/emilkowalski/skills) skill (Emil Kowalski's curated picks), then check the map below.
+
+### 7.1 The libraries
+
+| Library | What it is | Use it for |
+|---|---|---|
+| [shadcn/ui](https://ui.shadcn.com) | Copy-in components built on Tailwind, on top of Radix or Base UI. Our base layer and the conventions we follow (`components.json`, `cn()`, cva variants). | Default starting point for buttons, inputs, cards, tabs, switches, tables. |
+| [Base UI](https://base-ui.com) | Unstyled, accessible primitives from the Radix/MUI/Floating UI people. | **Preferred** headless primitive for new dialogs, popovers, menus, selects, sliders. Emil's pick. |
+| [Radix Primitives](https://www.radix-ui.com/primitives) | Unstyled, accessible primitives. Many shadcn components use it. | Keep it where a shadcn component already uses it. Don't rewrite working Radix components to Base UI just to switch. |
+| [Sonner](https://sonner.emilkowal.ski) | Toasts. | All toasts: "Bypass on", "Strategy found", errors. |
+| [Vaul](https://vaul.emilkowal.ski) | Drawer / bottom sheet. | Side or bottom sheets (e.g. service details). Check it's still maintained before adding; Base UI or shadcn Sheet are fallbacks. |
+| [cmdk](https://cmdk.paco.me) | Command palette. | `Ctrl+K` palette: toggle bypass, jump to a service, run a check. |
+| [NumberFlow](https://number-flow.barvian.me) | Animated numbers. | Latency (ms), counters, speeds. Pair with `tabular-nums`. |
+| [Magic UI](https://magicui.design) | Animated, marketing-style components (shadcn registry). | Sparingly: first-run wizard, empty states, maybe the website. Not the main window. |
+| [Aceternity UI](https://ui.aceternity.com) | Flashy animated sections and effects. | The marketing website only. Too loud for the app. |
+| [Rare UI](https://www.rareui.com) | Unusual animated React components (Motion + Tailwind, shadcn registry). | One-off delight moments. **Check licence first:** rareui.com asks for visible credit in projects that ship its components. There's also an unrelated "RareUI" at rareui.in; confirm which one we mean. |
+| Beautiful UI | Couldn't confidently identify which library this refers to. | **TODO:** add the link and its role. |
+| [21st.dev](https://21st.dev) | Community marketplace / registry of shadcn-compatible components. | Searching for a ready component before building one. Review the code: quality varies. |
+
+### 7.2 Library map (what to use for what)
+
+| Need | Use |
+|---|---|
+| Button, input, card, tabs, switch, badge, table | shadcn/ui |
+| Dialog, popover, dropdown menu, select, tooltip, slider | Base UI (or the existing shadcn/Radix version if it's already in the repo) |
+| Toast | Sonner |
+| Drawer / sheet | Vaul, or shadcn Sheet |
+| Command palette | cmdk |
+| Animated numbers | NumberFlow |
+| Spring, layout, exit animation | motion |
+| Long lists (logs) | Virtuoso |
+| Live charts (latency over time) | Liveline; static charts: recharts |
+| Shared state | zustand |
+| Class names / variants | `cn()` (clsx + tailwind-merge), cva |
+| Icons | lucide-react |
+| Wizard / empty state flourish | Magic UI or Rare UI, restyled to our tokens |
+| Website hero effects | Aceternity UI / Magic UI |
+
+### 7.3 Rules when pulling in a component
+
+1. **Restyle to our tokens.** Replace any hard-coded colours, fonts, radii and shadows with ours. A pulled-in component must look like it was always here.
+2. **Keep accessibility.** Don't strip ARIA, focus handling or keyboard support. Base UI and Radix handle this; hand-rolled `<div>` menus aren't allowed.
+3. **Calm over clever.** The app is a utility. Glows, gradients, particles, gradient text and looping effects belong on the website, if anywhere.
+4. **One library per job.** Once a job has a library (e.g. Sonner for toasts), don't add a second one for it.
+5. **Check the licence** of anything copied from a registry before it ships.

@@ -1,0 +1,107 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Tokens: see DESIGN.md. Brand orange #FF5C00 = oklch(0.684 0.212 40.6). */
+:root {
+  --radius: 0.875rem;
+
+  --background: oklch(0.99 0.002 60);
+  --foreground: oklch(0.18 0.01 50);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.684 0.212 40.6); /* #FF5C00 */
+  --primary-foreground: oklch(0.16 0.03 45); /* dark text: 6.3:1 on #FF5C00, white is only 3.1:1 */
+  --primary-strong: oklch(0.539 0.163 41.7); /* #B84300: orange text/links on light bg, 5.5:1 */
+
+  --secondary: oklch(0.965 0.006 60);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.965 0.006 60);
+  --muted-foreground: oklch(0.5 0.012 50);
+  --accent: oklch(0.96 0.03 50);
+  --accent-foreground: oklch(0.3 0.08 42);
+  --destructive: oklch(0.577 0.245 27.3);
+
+  --success: oklch(0.62 0.15 150);
+  --warning: oklch(0.78 0.16 80);
+
+  --border: oklch(0.92 0.006 60);
+  --input: oklch(0.92 0.006 60);
+  --ring: oklch(0.684 0.212 40.6);
+}
+
+.dark {
+  --background: oklch(0.16 0.006 50);
+  --foreground: oklch(0.97 0.004 60);
+  --card: oklch(0.2 0.007 50);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.2 0.007 50);
+  --popover-foreground: var(--foreground);
+
+  --primary: oklch(0.684 0.212 40.6);
+  --primary-foreground: oklch(0.16 0.03 45);
+  --primary-strong: oklch(0.725 0.182 46.2); /* #FF7A2E: orange text on dark bg */
+
+  --secondary: oklch(0.25 0.008 50);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.25 0.008 50);
+  --muted-foreground: oklch(0.7 0.01 55);
+  --accent: oklch(0.27 0.04 45);
+  --accent-foreground: oklch(0.9 0.06 50);
+  --destructive: oklch(0.704 0.191 22.2);
+
+  --success: oklch(0.7 0.15 150);
+  --warning: oklch(0.82 0.15 80);
+
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.684 0.212 40.6);
+}
+
+@theme inline {
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 10px);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-strong: var(--primary-strong);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light dark;
+  }
+  body {
+    @apply bg-background text-foreground font-sans font-medium antialiased;
+  }
+}
