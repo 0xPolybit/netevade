@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
 const PAGES = [
@@ -10,6 +11,9 @@ const PAGES = [
   { name: "Settings", icon: Settings },
   { name: "About", icon: Info, note: `NetEvade ${version}. Everything runs on your device.` },
 ];
+
+// Effects run twice in development; connect only once per launch.
+let launched = false;
 
 const focusRing = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -22,11 +26,23 @@ function App() {
   const [fast, setFast] = useState(() => localStorage.getItem("fast") === "1");
   const [secureDns, setSecureDns] = useState(() => localStorage.getItem("secureDns") === "1");
 
+  const [autoConnect, setAutoConnect] = useState(() => localStorage.getItem("autoConnect") === "1");
+
+  useEffect(() => {
+    localStorage.setItem("autoConnect", autoConnect ? "1" : "0");
+  }, [autoConnect]);
+
   useEffect(() => {
     localStorage.setItem("fast", fast ? "1" : "0");
     localStorage.setItem("secureDns", secureDns ? "1" : "0");
     invoke("set_options", { fast, secureDns }).catch((e) => setError(String(e)));
   }, [fast, secureDns]);
+
+  useEffect(() => {
+    if (launched) return;
+    launched = true;
+    if (autoConnect) invoke("set_options", { fast, secureDns }).then(toggle);
+  }, []);
 
   async function toggle() {
     setBusy(true);
@@ -123,28 +139,12 @@ function App() {
               Covers browsers and apps that use the Windows proxy. Games and voice chat aren't covered yet.
             </p>
           </>
+        ) : page.name === "Settings" ? (
+          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, autoConnect, setAutoConnect }} />
         ) : (
           <div className="w-full max-w-xl">
             <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>
-            {page.name === "Settings" ? (
-              <label className="mt-4 flex cursor-pointer gap-3 rounded-xl border bg-card p-4">
-                <input
-                  type="checkbox"
-                  checked={secureDns}
-                  onChange={(e) => setSecureDns(e.target.checked)}
-                  className={cn("mt-0.5 size-4 accent-primary", focusRing)}
-                />
-                <span>
-                  <span className="block text-sm">Secure DNS</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    For networks that block by giving out wrong addresses. The names of sites you visit are sent,
-                    encrypted, to Cloudflare instead of your network's DNS.
-                  </span>
-                </span>
-              </label>
-            ) : (
-              <p className="mt-2 text-sm text-muted-foreground">{page.note}</p>
-            )}
+            <p className="mt-2 text-sm text-muted-foreground">{page.note}</p>
           </div>
         )}
       </main>

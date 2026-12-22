@@ -1,3 +1,4 @@
+mod autostart;
 mod proxy;
 mod sysproxy;
 
@@ -13,6 +14,21 @@ static SWITCHING: Mutex<()> = Mutex::new(());
 fn set_options(fast: bool, secure_dns: bool) {
     proxy::FAST.store(fast, Relaxed);
     proxy::SECURE_DNS.store(secure_dns, Relaxed);
+}
+
+#[tauri::command]
+fn autostart() -> bool {
+    autostart::enabled()
+}
+
+#[tauri::command]
+fn set_autostart(on: bool) -> Result<(), String> {
+    autostart::set(on).map_err(|e| format!("Couldn't change the startup setting: {e}"))
+}
+
+#[tauri::command]
+fn proxy_port() -> Option<u16> {
+    proxy::running_port()
 }
 
 #[tauri::command(async)]
@@ -61,7 +77,14 @@ pub fn run() {
             sysproxy::restore()?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![set_options, connect, disconnect])
+        .invoke_handler(tauri::generate_handler![
+            set_options,
+            connect,
+            disconnect,
+            autostart,
+            set_autostart,
+            proxy_port
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 

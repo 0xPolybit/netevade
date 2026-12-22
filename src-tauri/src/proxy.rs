@@ -18,6 +18,11 @@ pub static SECURE_DNS: AtomicBool = AtomicBool::new(false);
 
 static PORT: Mutex<Option<u16>> = Mutex::new(None);
 
+/// The port, if the proxy has been started.
+pub fn running_port() -> Option<u16> {
+    *PORT.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Starts the proxy on first use. It stays up for the life of the app, so
 /// disconnecting never cuts tunnels that are still in use.
 pub fn port() -> io::Result<u16> {
