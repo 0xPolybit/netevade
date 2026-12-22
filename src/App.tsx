@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { House, Info, LayoutGrid, Power, Settings } from "lucide-react";
+import { House, Info, LayoutGrid, Power, Settings, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { version } from "../package.json";
 
@@ -55,8 +55,8 @@ function App() {
               >
                 <Power className="size-12" strokeWidth={1.75} aria-hidden />
               </button>
-              <div className="mt-8 flex items-center gap-3 text-sm">
-                <span className={fast ? "text-muted-foreground" : "text-primary-strong"}>Reliable</span>
+              <div className="mt-8 grid w-72 grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm">
+                <span className={cn("justify-self-end transition-colors duration-200", fast ? "text-muted-foreground" : "text-primary-strong")}>Reliable</span>
                 <button
                   type="button"
                   role="switch"
@@ -64,19 +64,24 @@ function App() {
                   aria-label="Fast mode"
                   onClick={() => setFast(!fast)}
                   className={cn(
-                    "h-8 w-14 rounded-full border p-[3px] transition-colors duration-200 motion-reduce:transition-none",
+                    "relative h-7 w-20 rounded-full after:absolute after:inset-x-0 after:-inset-y-[3px] border p-[3px] transition-colors duration-200 motion-reduce:transition-none",
                     focusRing,
-                    fast ? "border-fast-text bg-fast" : "border-primary bg-primary",
+                    fast ? "border-fast-text" : "border-primary",
                   )}
                 >
+                  <span aria-hidden className={cn("absolute inset-0 rounded-full bg-linear-to-r from-primary from-40% to-primary/10 transition-opacity duration-300", fast && "opacity-0")} />
+                  <span aria-hidden className={cn("absolute inset-0 rounded-full bg-linear-to-l from-fast from-40% to-fast/10 transition-opacity duration-300", !fast && "opacity-0")} />
                   <span
                     className={cn(
-                      "block size-6 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-                      fast ? "translate-x-6 bg-fast-foreground" : "bg-primary-foreground",
+                      "relative block size-5 rounded-full transition-transform duration-200 motion-reduce:transition-none",
+                      fast ? "translate-x-13 bg-fast-foreground" : "bg-primary-foreground",
                     )}
                   />
                 </button>
-                <span className={fast ? "text-fast-text" : "text-muted-foreground"}>Fast</span>
+                <span className={cn("flex items-center gap-1 transition-colors duration-200", fast ? "text-fast-text" : "text-muted-foreground")}>
+                  Fast
+                  <Zap className="size-4" aria-hidden />
+                </span>
               </div>
               <p role="status" className="mt-6 text-[28px] leading-[34px] font-bold tracking-tight">
                 {on ? "Connected" : "Disconnected"}
