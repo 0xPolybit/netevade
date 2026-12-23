@@ -1,5 +1,8 @@
 //! "Start with Windows", as a per-user Run entry.
 
+/// Passed at sign-in: start in the tray without opening the window.
+pub const HIDDEN: &str = "--hidden";
+
 #[cfg(windows)]
 mod imp {
     use std::io;
@@ -19,7 +22,10 @@ mod imp {
         let (run, _) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(RUN)?;
         if on {
             let exe = std::env::current_exe()?;
-            run.set_value("NetEvade", &format!("\"{}\"", exe.display()))
+            run.set_value(
+                "NetEvade",
+                &format!("\"{}\" {}", exe.display(), super::HIDDEN),
+            )
         } else if enabled() {
             run.delete_value("NetEvade")
         } else {

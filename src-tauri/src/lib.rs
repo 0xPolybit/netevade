@@ -87,8 +87,10 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         // First, so a second copy exits before it can undo the first one's proxy.
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            tray::show(app)
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            if !args.iter().any(|a| a == autostart::HIDDEN) {
+                tray::show(app);
+            }
         }))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -98,6 +100,9 @@ pub fn run() {
             let _ = glow::prepare(app.handle());
             // Needed: closing the window hides it, and the tray brings it back.
             tray::create(app.handle())?;
+            if !std::env::args().any(|a| a == autostart::HIDDEN) {
+                tray::show(app.handle());
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

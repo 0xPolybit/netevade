@@ -92,7 +92,7 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
             <option value="dark">Dark</option>
           </select>
         </Row>
-        <Row label="Start with Windows" hint="Opens NetEvade when you sign in.">
+        <Row label="Start with Windows" hint="Starts NetEvade in the tray when you sign in.">
           <input type="checkbox" checked={autostart} onChange={(e) => changeAutostart(e.target.checked)} className={checkbox} />
         </Row>
         <Row label="Connect on launch" hint="Presses Connect for you when the app opens.">
