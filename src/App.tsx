@@ -242,7 +242,7 @@ function App() {
               )}
             </div>
             <p className="text-xs text-muted-foreground">
-              Covers browsers and apps that use the Windows proxy. Games and voice chat aren't covered yet.
+              Covers browsers and apps that use the Windows proxy. Steam downloads, games and voice chat aren't covered yet.
             </p>
           </>
         ) : page.name === "Services" ? (

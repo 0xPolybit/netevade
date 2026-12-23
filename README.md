@@ -2,7 +2,7 @@
 
 A local desktop app that gets you past SNI-based firewalls (campus, office, ISP) without a VPN, with proper support for gaming and live streaming.
 
-> Early version, Windows only. Browsers and apps that use the Windows proxy are covered; games and voice chat (UDP) are not yet.
+> Early version, Windows only. Browsers and apps that use the Windows proxy are covered, including the Epic Games Launcher. Steam is only partly covered (its store and web pages, not sign-in or downloads); games and voice chat (UDP) are not yet.
 
 ## How it works
 

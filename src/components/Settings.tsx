@@ -127,7 +127,7 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
         <dl className="divide-y">
           <Fixed label="Local proxy" value={port ? `127.0.0.1:${port}` : "Starts when you connect"} />
           <Fixed label="Covers" value="HTTPS in apps that use the Windows proxy" />
-          <Fixed label="Not covered" value="Games and voice chat (UDP)" />
+          <Fixed label="Not covered" value="Steam downloads and sign-in, games and voice chat" />
           <Fixed label="Secure DNS provider" value="Cloudflare (1.1.1.1), then Google (8.8.8.8)" />
           <Fixed label="Administrator rights" value="Not needed" />
           <Fixed label="Telemetry" value="None" />
