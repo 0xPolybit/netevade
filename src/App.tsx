@@ -133,8 +133,8 @@ function App() {
     if (autoConnect) invoke("set_options", { fast, secureDns, method: Number(method) }).then(toggle);
   }, []);
 
-  // Sent by tray.rs and watch.rs; a ref, so the listeners always see the current state.
-  const handlers = { "tray-toggle": toggle, "proxy-lost": proxyLost, "network-changed": networkChanged };
+  // Sent by tray.rs, watch.rs and lib.rs; a ref, so the listeners always see the current state.
+  const handlers = { "tray-toggle": toggle, "proxy-lost": proxyLost, "network-changed": networkChanged, "window-hidden": windowHidden };
   const latest = useRef(handlers);
   latest.current = handlers;
   useEffect(() => {
@@ -154,6 +154,13 @@ function App() {
     setError(message);
     record(message);
     notify(message);
+  }
+
+  // Said once ever, as closing a window usually quits.
+  function windowHidden() {
+    if (localStorage.getItem("trayNoted")) return;
+    localStorage.setItem("trayNoted", "1");
+    notify("Still running in the tray. To quit, right-click the NetEvade icon there.");
   }
 
   function networkChanged() {

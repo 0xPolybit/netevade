@@ -10,7 +10,7 @@ mod watch;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// Keeps a connect and a disconnect from interleaving.
 static SWITCHING: Mutex<()> = Mutex::new(());
@@ -167,6 +167,7 @@ pub fn run() {
             api.prevent_close();
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.hide();
+                let _ = app.emit_to("main", "window-hidden", ());
             }
         }
         // The hidden overlay windows would otherwise keep the app running.
