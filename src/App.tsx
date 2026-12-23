@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { check, Services, SERVICES, type Results } from "@/components/Services";
@@ -69,6 +70,18 @@ function App() {
     launched = true;
     if (autoConnect) invoke("set_options", { fast, secureDns, method: Number(method) }).then(toggle);
   }, []);
+
+  // The tray's Connect item; a ref, so the listener always sees the current state.
+  const latestToggle = useRef(toggle);
+  latestToggle.current = toggle;
+  useEffect(() => {
+    const listening = listen("tray-toggle", () => latestToggle.current());
+    return () => void listening.then((stop) => stop());
+  }, []);
+
+  useEffect(() => {
+    invoke("tray_state", { state: busy ? "busy" : on ? "on" : "off" }).catch(console.error);
+  }, [on, busy]);
 
   async function toggle() {
     setBusy(true);

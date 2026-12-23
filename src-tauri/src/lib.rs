@@ -3,6 +3,7 @@ mod check;
 mod glow;
 mod proxy;
 mod sysproxy;
+mod tray;
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
@@ -87,10 +88,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         // First, so a second copy exits before it can undo the first one's proxy.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
+            tray::show(app)
         }))
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
@@ -98,6 +96,8 @@ pub fn run() {
             sysproxy::restore()?;
             // Decoration only: the app works without it.
             let _ = glow::prepare(app.handle());
+            // Needed: closing the window hides it, and the tray brings it back.
+            tray::create(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -109,12 +109,24 @@ pub fn run() {
             proxy_port,
             check_site,
             secure_dns_ok,
-            glow::pulse
+            glow::pulse,
+            tray::tray_state
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|app, event| match event {
+        // Closing only hides: quitting is in the tray menu.
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            api.prevent_close();
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.hide();
+            }
+        }
         // The hidden overlay windows would otherwise keep the app running.
         tauri::RunEvent::WindowEvent {
             label,
