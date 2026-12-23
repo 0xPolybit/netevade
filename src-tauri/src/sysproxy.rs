@@ -4,9 +4,10 @@
 
 #[cfg(windows)]
 mod imp {
-    use std::io;
+    use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::sync::Mutex;
+    use std::{fs, io};
 
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
@@ -45,7 +46,8 @@ mod imp {
             if in_use {
                 return Ok(false);
             }
-            start_watchdog()?;
+            let helper = recovery_exe()?;
+            start_watchdog(&helper)?;
             let ours = format!("https=127.0.0.1:{port}");
             let (backup, _) = hkcu.create_subkey(BACKUP)?;
             for name in KEPT {
@@ -54,10 +56,9 @@ mod imp {
                 }
             }
             backup.set_value("Ours", &ours)?;
-            let exe = std::env::current_exe()?;
             hkcu.create_subkey(RUN_ONCE)?.0.set_value(
                 "NetEvadeRestore",
-                &format!("\"{}\" --restore", exe.display()),
+                &format!("\"{}\" --restore", helper.display()),
             )?;
             settings.set_value("ProxyServer", &ours)?;
             settings.set_value("ProxyOverride", &LOCAL)?;
@@ -108,9 +109,31 @@ mod imp {
         Ok(())
     }
 
-    /// A second copy of us that restores the proxy when its stdin closes, which
+    /// A copy of this program outside the install folder. Installers close whatever
+    /// runs the installed file and then delete it; the copy survives both.
+    fn recovery_exe() -> io::Result<PathBuf> {
+        let base = std::env::var_os("LOCALAPPDATA")
+            .ok_or_else(|| io::Error::other("LOCALAPPDATA is not set"))?;
+        let copy = PathBuf::from(base).join(r"NetEvade-Recovery\netevade-restore.exe");
+        refresh_copy(&std::env::current_exe()?, &copy)?;
+        Ok(copy)
+    }
+
+    /// Writes only when the contents differ, as a running copy can't be replaced.
+    pub(super) fn refresh_copy(from: &Path, to: &Path) -> io::Result<()> {
+        let wanted = fs::read(from)?;
+        if fs::read(to).is_ok_and(|have| have == wanted) {
+            return Ok(());
+        }
+        if let Some(folder) = to.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::write(to, wanted)
+    }
+
+    /// A second process that restores the proxy when its stdin closes, which
     /// happens however this process dies.
-    fn start_watchdog() -> io::Result<()> {
+    fn start_watchdog(helper: &Path) -> io::Result<()> {
         static WATCHDOG: Mutex<Option<Child>> = Mutex::new(None);
         let mut dog = WATCHDOG.lock().unwrap_or_else(|e| e.into_inner());
         if dog
@@ -120,7 +143,7 @@ mod imp {
             return Ok(());
         }
         *dog = Some(
-            Command::new(std::env::current_exe()?)
+            Command::new(helper)
                 .arg("--watchdog")
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
@@ -142,4 +165,22 @@ pub fn enable(_port: u16) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn restore() -> std::io::Result<()> {
     Ok(())
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use std::fs;
+
+    #[test]
+    fn recovery_copy_follows_the_program() {
+        let dir = std::env::temp_dir().join(format!("netevade-test-{}", std::process::id()));
+        let (from, to) = (dir.join("app"), dir.join("copy").join("helper"));
+        fs::create_dir_all(&dir).unwrap();
+        for version in ["one", "one", "two"] {
+            fs::write(&from, version).unwrap();
+            super::imp::refresh_copy(&from, &to).unwrap();
+            assert_eq!(fs::read_to_string(&to).unwrap(), version);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+    }
 }
