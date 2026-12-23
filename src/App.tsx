@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { check, Services, SERVICES, type Results } from "@/components/Services";
+import { check, savedSites, Services, SERVICES, type Results } from "@/components/Services";
 import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
@@ -30,6 +30,8 @@ function App() {
   // Held here so results survive switching pages.
   const [checks, setChecks] = useState<Results>({});
   const [dnsDown, setDnsDown] = useState(false);
+  const [sites, setSites] = useState(savedSites);
+  useEffect(() => localStorage.setItem("sites", JSON.stringify(sites)), [sites]);
   const [declined, setDeclined] = useState(false);
   const poisoned = Object.keys(checks).find((host) => checks[host] === "dns");
 
@@ -207,7 +209,7 @@ function App() {
             </p>
           </>
         ) : page.name === "Services" ? (
-          <Services {...{ checks, setChecks, secureDns }} />
+          <Services {...{ sites, setSites, checks, setChecks, secureDns }} />
         ) : page.name === "Settings" ? (
           <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect }} />
         ) : (

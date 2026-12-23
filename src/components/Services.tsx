@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock } from "lucide-react";
+import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type Verdict = "works" | "name" | "dns" | "address" | "failed";
@@ -11,6 +11,7 @@ export const SERVICES: Record<string, string> = {
   "www.twitch.tv": "Twitch",
   "discord.com": "Discord",
   "store.steampowered.com": "Steam",
+  "www.gog.com": "GOG",
   "www.epicgames.com": "Epic Games",
   "www.roblox.com": "Roblox",
   "www.instagram.com": "Instagram",
@@ -43,18 +44,29 @@ export function check(host: string, setChecks: Props["setChecks"]) {
   );
 }
 
+/** The user's own sites, newest first. */
+export function savedSites(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem("sites") ?? "[]");
+    return Array.isArray(list) ? list.filter((h): h is string => typeof h === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 type Props = {
+  sites: string[];
+  setSites: Dispatch<SetStateAction<string[]>>;
   checks: Results;
   setChecks: Dispatch<SetStateAction<Results>>;
   secureDns: boolean;
 };
 
-export function Services({ checks, setChecks, secureDns }: Props) {
+export function Services({ sites, setSites, checks, setChecks, secureDns }: Props) {
   const [site, setSite] = useState("");
   const [error, setError] = useState("");
   const busy = Object.values(checks).includes("checking");
-  // Sites typed by the user go on top, newest first.
-  const hosts = [...Object.keys(checks).filter((h) => !(h in SERVICES)).reverse(), ...Object.keys(SERVICES)];
+  const hosts = [...sites, ...Object.keys(SERVICES)];
 
   const hints: Partial<Record<Verdict, string>> = {
     name: "NetEvade gets past this when connected.",
@@ -65,13 +77,20 @@ export function Services({ checks, setChecks, secureDns }: Props) {
 
   const run = (host: string) => check(host, setChecks).catch((e) => setError(String(e)));
 
+  // Saved only once the check has accepted it as a site name.
+  const add = (host: string) =>
+    check(host, setChecks).then(
+      () => host in SERVICES || setSites((s) => [host, ...s.filter((h) => h !== host)]),
+      (e) => setError(String(e)),
+    );
+
   function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
     const text = site.trim();
     try {
       // Accepts a bare name or a pasted link.
-      run(new URL(text.includes("://") ? text : `https://${text}`).hostname);
+      add(new URL(text.includes("://") ? text : `https://${text}`).hostname);
       setSite("");
     } catch {
       setError("That doesn't look like a site name.");
@@ -95,7 +114,7 @@ export function Services({ checks, setChecks, secureDns }: Props) {
         </button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google. Only
+        Sites you add are saved. A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google. Only
         websites are tested, not game or voice traffic.
       </p>
 
@@ -104,11 +123,11 @@ export function Services({ checks, setChecks, secureDns }: Props) {
           value={site}
           onChange={(e) => setSite(e.target.value)}
           aria-label="Site to check"
-          placeholder="Check another site, like example.com"
+          placeholder="Add a site, like example.com"
           className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm outline-ring select-text focus-visible:outline-2 focus-visible:outline-offset-2"
         />
         <button type="submit" disabled={!site.trim()} className={cn(button, "border bg-card")}>
-          Check
+          Add
         </button>
       </form>
       {error && (
@@ -128,14 +147,26 @@ export function Services({ checks, setChecks, secureDns }: Props) {
                 <span className="block truncate text-sm">{SERVICES[host] ?? host}</span>
                 {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
               </span>
-              {status ? (
-                <span className={cn("flex shrink-0 items-center gap-1.5 text-sm", status.color)}>
-                  <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
-                  {status.label}
-                </span>
-              ) : (
-                <span className="shrink-0 text-sm text-muted-foreground">Not checked</span>
-              )}
+              <span className="flex shrink-0 items-center gap-3">
+                {status ? (
+                  <span className={cn("flex items-center gap-1.5 text-sm", status.color)}>
+                    <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
+                    {status.label}
+                  </span>
+                ) : (
+                  <span className="text-sm text-muted-foreground">Not checked</span>
+                )}
+                {!(host in SERVICES) && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${host}`}
+                    onClick={() => setSites((s) => s.filter((h) => h !== host))}
+                    className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-ring hover:bg-muted focus-visible:outline-2"
+                  >
+                    <X className="size-4" aria-hidden />
+                  </button>
+                )}
+              </span>
             </li>
           );
         })}
