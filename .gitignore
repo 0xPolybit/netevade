@@ -27,6 +27,7 @@ pnpm-debug.log*
 docs/
 
 # Agent local state
+.claude/skills/
 .claude/settings.local.json
 
 # Editors and OS
