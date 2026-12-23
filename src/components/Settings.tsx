@@ -12,6 +12,7 @@ type Props = {
   setMethod: (value: string) => void;
   autoConnect: boolean;
   setAutoConnect: (value: boolean) => void;
+  log: string[];
 };
 
 const control = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -48,7 +49,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect }: Props) {
+export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log }: Props) {
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   const [autostart, setAutostart] = useState(false);
   const [port, setPort] = useState<number | null>(null);
@@ -134,6 +135,14 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
           <Fixed label="Version" value={version} />
         </dl>
       </Group>
+
+      <details className="mt-6">
+        <summary className={`${control} cursor-pointer rounded text-sm font-semibold`}>Activity log</summary>
+        <p className="mt-2 text-xs text-muted-foreground">Newest first. Cleared when you quit.</p>
+        <pre className="mt-2 max-h-64 overflow-auto rounded-xl border bg-card p-4 font-mono text-[13px] whitespace-pre-wrap select-text">
+          {log.join("\n") || "Nothing yet."}
+        </pre>
+      </details>
     </div>
   );
 }

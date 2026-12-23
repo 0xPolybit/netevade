@@ -37,6 +37,20 @@ function App() {
   const [sites, setSites] = useState(savedSites);
   useEffect(() => localStorage.setItem("sites", JSON.stringify(sites)), [sites]);
   const [failing, setFailing] = useState<string[]>([]);
+  // In memory only, so the names of sites never reach the disk.
+  const [log, setLog] = useState<string[]>([]);
+  const record = (text: string) => setLog((l) => [`${new Date().toLocaleTimeString()}  ${text}`, ...l].slice(0, 200));
+
+  const logged = useRef<Results>({});
+  useEffect(() => {
+    for (const [host, verdict] of Object.entries(checks))
+      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${host}: ${verdict}`);
+    logged.current = checks;
+  }, [checks]);
+
+  useEffect(() => {
+    if (dnsDown) record("Secure DNS can't be reached");
+  }, [dnsDown]);
   const [declined, setDeclined] = useState(false);
   const poisoned = Object.keys(checks).find((host) => checks[host] === "dns");
 
@@ -82,6 +96,7 @@ function App() {
       invoke<string[]>("failing_sites", { hosts }).then((list) => {
         if (!live) return;
         setFailing(list);
+        record(list.length ? `Can't load ${list.join(", ")}` : `Loaded all ${hosts.length} watched sites`);
         // Only on a change, not on every round.
         if (list.length && !failed) notify(`Can't load ${list.map((h) => SERVICES[h] ?? h).join(", ")}.`);
         if (!list.length && failed) notify("Your sites load again.");
@@ -122,12 +137,14 @@ function App() {
     try {
       await invoke(on ? "disconnect" : "connect");
       setOn(!on);
+      record(on ? "Disconnected" : "Connected");
       if (!on && !secureDns && !scanned) {
         scanned = true;
         Object.keys(SERVICES).forEach((host) => check(host, setChecks).catch(console.error));
       }
     } catch (e) {
       setError(String(e));
+      record(String(e));
       // Matters when it was started from the tray or at sign-in.
       notify(String(e));
     }
@@ -248,7 +265,7 @@ function App() {
         ) : page.name === "Services" ? (
           <Services {...{ sites, setSites, checks, setChecks, secureDns }} />
         ) : page.name === "Settings" ? (
-          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect }} />
+          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log }} />
         ) : (
           <div className="w-full max-w-xl">
             <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>
