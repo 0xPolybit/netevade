@@ -17,6 +17,9 @@ type Props = {
   on: boolean;
 };
 
+/** Index 0 is Automatic; the rest match METHODS in proxy.rs. */
+export const METHODS = ["Automatic", "Split TLS records", "Split packets", "Out of order"];
+
 const control = `shrink-0 ${focusRing}`;
 const select = `${control} h-9 rounded-lg border border-input bg-card px-3 text-sm`;
 const checkbox = `${control} size-5 accent-primary`;
@@ -114,12 +117,13 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
             <option value="fast">Fast</option>
           </select>
         </Row>
-        <Row label="Method" hint="Automatic tries each on a site until one gets through, and remembers it until you quit.">
+        <Row label="Method" hint="Automatic tries each on a site until one gets through, and remembers it until you quit or change networks.">
           <select value={method} onChange={(e) => setMethod(e.target.value)} className={select}>
-            <option value="0">Automatic</option>
-            <option value="1">Split TLS records</option>
-            <option value="2">Split packets</option>
-            <option value="3">Out of order</option>
+            {METHODS.map((name, index) => (
+              <option key={name} value={index}>
+                {name}
+              </option>
+            ))}
           </select>
         </Row>
         <Row

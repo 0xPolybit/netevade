@@ -367,9 +367,20 @@ pub fn is_name(host: &str) -> bool {
 
 type Cache = HashMap<String, (Instant, Vec<IpAddr>)>;
 
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+/// When neither resolver answered. Stops every new tunnel waiting for them again.
+static GAVE_UP: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Drops what was learned about the network we have just left.
+pub fn forget() {
+    LEARNED.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    *GAVE_UP.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// DNS over HTTPS. None means "use the system resolver".
 pub fn lookup(host: &str) -> Option<Vec<IpAddr>> {
-    static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
     if !is_name(host) {
         return None;
     }
@@ -400,8 +411,6 @@ const RESOLVERS: [([u8; 4], &str, &str); 2] = [
 /// Asks the resolver that last answered, then the other. None if neither does.
 fn ask(host: &str) -> Option<Vec<IpAddr>> {
     static PREFERRED: AtomicUsize = AtomicUsize::new(0);
-    // With both unreachable, don't make every new tunnel wait for them again.
-    static GAVE_UP: Mutex<Option<Instant>> = Mutex::new(None);
     if GAVE_UP
         .lock()
         .ok()?

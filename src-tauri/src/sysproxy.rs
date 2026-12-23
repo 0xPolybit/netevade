@@ -80,6 +80,23 @@ mod imp {
         }
     }
 
+    /// True if we are connected but Windows no longer sends traffic to us.
+    pub fn taken_over() -> bool {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        match (hkcu.open_subkey(SETTINGS), hkcu.open_subkey(BACKUP)) {
+            (Ok(settings), Ok(backup)) => !points_at_us(&settings, &backup),
+            _ => false,
+        }
+    }
+
+    pub(super) fn points_at_us(settings: &RegKey, backup: &RegKey) -> bool {
+        let text = |key: &RegKey, name| key.get_value::<String, _>(name).unwrap_or_default();
+        settings.get_value::<u32, _>("ProxyEnable").unwrap_or(0) != 0
+            && text(settings, "ProxyServer") == text(backup, "Ours")
+            // A setup script wins over the proxy address.
+            && text(settings, "AutoConfigURL").is_empty()
+    }
+
     /// Undoes `enable`. Does nothing if we never changed anything.
     pub fn restore() -> io::Result<()> {
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
@@ -164,11 +181,16 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{enable, restore};
+pub use imp::{enable, restore, taken_over};
 
 #[cfg(not(windows))]
 pub fn enable(_port: u16) -> Result<(), String> {
     Err("Connecting is only supported on Windows for now.".into())
+}
+
+#[cfg(not(windows))]
+pub fn taken_over() -> bool {
+    false
 }
 
 #[cfg(not(windows))]
@@ -184,7 +206,7 @@ mod tests {
     use winreg::enums::HKEY_CURRENT_USER;
 
     #[test]
-    fn puts_the_old_proxy_back_even_if_a_value_is_gone() {
+    fn notices_a_takeover_and_puts_the_old_proxy_back() {
         let path = format!(r"Software\NetEvade-test-{}", std::process::id());
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let (settings, _) = hkcu.create_subkey(format!(r"{path}\settings")).unwrap();
@@ -193,12 +215,29 @@ mod tests {
         settings.set_value("ProxyServer", &"ours").unwrap();
         // ProxyOverride is in neither, as when the user clears it in Windows.
         backup.set_value("ProxyServer", &"theirs").unwrap();
+        backup.set_value("Ours", &"ours").unwrap();
+        let ours = || super::imp::points_at_us(&settings, &backup);
+        let before = ours();
+        settings
+            .set_value("AutoConfigURL", &"http://x/pac")
+            .unwrap();
+        let with_script = ours();
+        settings.delete_value("AutoConfigURL").unwrap();
+        settings.set_value("ProxyServer", &"another").unwrap();
+        let with_another = ours();
+        settings.set_value("ProxyServer", &"ours").unwrap();
+        settings.set_value("ProxyEnable", &0u32).unwrap();
+        let switched_off = ours();
         let result = super::imp::put_back(&settings, &backup);
         let server: String = settings.get_value("ProxyServer").unwrap();
         let enabled: u32 = settings.get_value("ProxyEnable").unwrap();
         hkcu.delete_subkey_all(&path).unwrap();
         result.unwrap();
         assert_eq!((server.as_str(), enabled), ("theirs", 0));
+        assert_eq!(
+            (before, with_script, with_another, switched_off),
+            (true, false, false, false)
+        );
     }
 
     #[test]

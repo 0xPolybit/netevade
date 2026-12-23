@@ -5,6 +5,7 @@ mod proxy;
 mod sysproxy;
 mod tray;
 mod udp;
+mod watch;
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
@@ -118,6 +119,7 @@ pub fn run() {
             let _ = glow::prepare(app.handle());
             // Needed: closing the window hides it, and the tray brings it back.
             tray::create(app.handle())?;
+            watch::start(app.handle().clone());
             if !std::env::args().any(|a| a == autostart::HIDDEN) {
                 tray::show(app.handle());
             }

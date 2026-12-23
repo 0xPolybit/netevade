@@ -81,11 +81,13 @@ type Props = {
   checks: Results;
   setChecks: Dispatch<SetStateAction<Results>>;
   secureDns: boolean;
+  report: () => string;
 };
 
-export function Services({ sites, setSites, checks, setChecks, secureDns }: Props) {
+export function Services({ sites, setSites, checks, setChecks, secureDns, report }: Props) {
   const [site, setSite] = useState("");
   const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
   const busy = Object.values(checks).includes("checking");
   const hosts = [...sites, ...Object.keys(SERVICES)];
 
@@ -124,6 +126,14 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
       (e) => setError(String(e)),
     );
 
+  function copy() {
+    setError("");
+    navigator.clipboard.writeText(report()).then(
+      () => setCopied(true),
+      () => setError("Couldn't copy the report."),
+    );
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     setError("");
@@ -139,13 +149,17 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
 
   return (
     <div className="w-full max-w-xl">
-      <div className="flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold tracking-tight">Services</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="mr-auto text-xl font-semibold tracking-tight">Services</h1>
+        <button type="button" disabled={busy} onClick={copy} className={cn(button, "border bg-card hover:bg-muted")}>
+          Copy report
+        </button>
         <button
           type="button"
           disabled={busy}
           onClick={() => {
             setError("");
+            setCopied(false);
             hosts.forEach(run);
             runUdp();
           }}
@@ -170,6 +184,9 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
           Add
         </button>
       </form>
+      <p role="status" className={cn("text-sm text-muted-foreground", copied && "mt-2")}>
+        {copied && "Copied: check results, settings and the activity log, including any sites you added."}
+      </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-destructive-text">
           {error}

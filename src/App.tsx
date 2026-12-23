@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn, focusRing } from "@/lib/utils";
 import { check, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
-import { Settings as SettingsPage } from "@/components/Settings";
+import { METHODS, Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
 const PAGES = [
@@ -16,7 +16,7 @@ const PAGES = [
 
 // Effects run twice in development; connect only once per launch.
 let launched = false;
-// Look for DNS blocking once per launch.
+// Look for DNS blocking once per launch and network.
 let scanned = false;
 // Watched while connected if the user hasn't saved any sites of their own.
 const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
@@ -27,7 +27,6 @@ const notify = (message: string) => invoke("notify", { message }).catch(console.
 
 function App() {
   const [page, setPage] = useState(PAGES[0]);
-  // shortcut: doesn't notice another program changing the proxy while connected; poll if that bites.
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,6 +36,8 @@ function App() {
   const [sites, setSites] = useState(savedSites);
   useEffect(() => localStorage.setItem("sites", JSON.stringify(sites)), [sites]);
   const [failing, setFailing] = useState<string[]>([]);
+  // Counts moves to another network, to run the checks again.
+  const [moves, setMoves] = useState(0);
   // In memory only, so the names of sites never reach the disk.
   const [log, setLog] = useState<string[]>([]);
   const record = (text: string) => setLog((l) => [`${new Date().toLocaleTimeString()}  ${text}`, ...l].slice(0, 200));
@@ -84,7 +85,7 @@ function App() {
       live = false;
       clearInterval(timer);
     };
-  }, [on, secureDns]);
+  }, [on, secureDns, moves]);
 
   useEffect(() => {
     setFailing([]);
@@ -111,7 +112,7 @@ function App() {
       live = false;
       clearInterval(timer);
     };
-  }, [on, sites, fast, secureDns, method]);
+  }, [on, sites, fast, secureDns, method, moves]);
 
   useEffect(() => {
     if (launched) return;
@@ -119,18 +120,50 @@ function App() {
     if (autoConnect) invoke("set_options", { fast, secureDns, method: Number(method) }).then(toggle);
   }, []);
 
-  // The tray's Connect item; a ref, so the listener always sees the current state.
-  const latestToggle = useRef(toggle);
-  latestToggle.current = toggle;
+  // Sent by tray.rs and watch.rs; a ref, so the listeners always see the current state.
+  const handlers = { "tray-toggle": toggle, "proxy-lost": proxyLost, "network-changed": networkChanged };
+  const latest = useRef(handlers);
+  latest.current = handlers;
   useEffect(() => {
-    const listening = listen("tray-toggle", () => latestToggle.current());
-    return () => void listening.then((stop) => stop());
+    const names = Object.keys(handlers) as (keyof typeof handlers)[];
+    const listening = names.map((name) => listen(name, () => latest.current[name]()));
+    return () => listening.forEach((l) => void l.then((stop) => stop()));
   }, []);
 
   useEffect(() => {
     const state = busy ? "busy" : !on ? "off" : failing.length ? "problem" : "on";
     invoke("tray_state", { state }).catch(console.error);
   }, [on, busy, failing]);
+
+  function proxyLost() {
+    const message = "Disconnected: the Windows proxy was changed outside NetEvade.";
+    setOn(false);
+    setError(message);
+    record(message);
+    notify(message);
+  }
+
+  function networkChanged() {
+    record("Moved to another network");
+    // These describe the network we left.
+    setChecks({});
+    setDeclined(false);
+    setMoves((n) => n + 1);
+    scanned = false;
+    if (on) scan();
+  }
+
+  function scan() {
+    if (secureDns || scanned) return;
+    scanned = true;
+    Object.keys(SERVICES).forEach((host) => check(host, setChecks).catch(console.error));
+  }
+
+  function report() {
+    const settings = [on ? "connected" : "disconnected", fast ? "fast" : "reliable", `method ${METHODS[Number(method)]}`, `Secure DNS ${secureDns ? "on" : "off"}`];
+    const results = Object.entries(checks).map(([host, verdict]) => `${UDP[host] ?? host}: ${STATUS[verdict].label}`);
+    return [`NetEvade ${version}, ${new Date().toLocaleString()}`, settings.join(", "), "", "Checks", ...(results.length ? results : ["None yet"]), "", "Activity, newest first", ...log].join("\n");
+  }
 
   async function toggle() {
     setBusy(true);
@@ -141,10 +174,7 @@ function App() {
       await invoke(on ? "disconnect" : "connect");
       setOn(!on);
       record(on ? "Disconnected" : "Connected");
-      if (!on && !secureDns && !scanned) {
-        scanned = true;
-        Object.keys(SERVICES).forEach((host) => check(host, setChecks).catch(console.error));
-      }
+      if (!on) scan();
     } catch (e) {
       setError(String(e));
       record(String(e));
@@ -267,7 +297,7 @@ function App() {
             </p>
           </>
         ) : page.name === "Services" ? (
-          <Services {...{ sites, setSites, checks, setChecks, secureDns }} />
+          <Services {...{ sites, setSites, checks, setChecks, secureDns, report }} />
         ) : page.name === "Settings" ? (
           <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }} />
         ) : (
