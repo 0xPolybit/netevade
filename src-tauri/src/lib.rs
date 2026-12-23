@@ -103,6 +103,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // Clears anything a previous run left behind.
             sysproxy::restore()?;
@@ -126,7 +127,8 @@ pub fn run() {
             failing_sites,
             secure_dns_ok,
             glow::pulse,
-            tray::tray_state
+            tray::tray_state,
+            tray::notify
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

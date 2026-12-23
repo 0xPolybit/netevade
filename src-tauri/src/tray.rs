@@ -4,6 +4,7 @@ use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri_plugin_notification::NotificationExt;
 
 const OFF: Image = tauri::include_image!("icons/tray/off.png");
 const BUSY: Image = tauri::include_image!("icons/tray/busy.png");
@@ -57,6 +58,23 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
     app.manage(Toggle(toggle));
     Ok(())
+}
+
+/// A Windows notification, unless the window is already in front to show it.
+#[tauri::command]
+pub fn notify(app: AppHandle, message: String) -> Result<(), String> {
+    let in_front = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+    if in_front {
+        return Ok(());
+    }
+    app.notification()
+        .builder()
+        .title("NetEvade")
+        .body(message)
+        .show()
+        .map_err(|e| format!("Couldn't show a notification: {e}"))
 }
 
 #[tauri::command]

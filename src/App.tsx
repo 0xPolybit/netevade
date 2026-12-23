@@ -21,6 +21,8 @@ let scanned = false;
 // Watched while connected if the user hasn't saved any sites of their own.
 const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
 
+const notify = (message: string) => invoke("notify", { message }).catch(console.error);
+
 const focusRing = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
 
 function App() {
@@ -75,7 +77,16 @@ function App() {
     if (!on) return;
     let live = true;
     const hosts = sites.length ? sites : WATCHED;
-    const probe = () => invoke<string[]>("failing_sites", { hosts }).then((list) => live && setFailing(list), console.error);
+    let failed = false;
+    const probe = () =>
+      invoke<string[]>("failing_sites", { hosts }).then((list) => {
+        if (!live) return;
+        setFailing(list);
+        // Only on a change, not on every round.
+        if (list.length && !failed) notify(`Can't load ${list.map((h) => SERVICES[h] ?? h).join(", ")}.`);
+        if (!list.length && failed) notify("Your sites load again.");
+        failed = list.length > 0;
+      }, console.error);
     probe();
     const timer = setInterval(probe, 90_000);
     return () => {
@@ -117,6 +128,8 @@ function App() {
       }
     } catch (e) {
       setError(String(e));
+      // Matters when it was started from the tray or at sign-in.
+      notify(String(e));
     }
     setBusy(false);
   }
