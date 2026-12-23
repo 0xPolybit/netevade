@@ -88,6 +88,9 @@ Status always pairs colour **with an icon and a word**, never colour alone:
 | SNI blocked, fixable | warning | `Lock` | "Blocked by name" |
 | IP blocked | danger | `BrickWall` | "Blocked by address" |
 | DNS poisoned | warning | `Globe` | "DNS problem" |
+| Couldn't reach, no answer | danger | `CircleX` | "Couldn't reach", "No answer" |
+| Calls recognised and dropped (UDP) | warning | `Lock` | "Blocked by type" |
+| Game or voice server blocked (UDP) | danger | `BrickWall` | "Blocked" |
 | Checking | info | spinner | "Checking…" |
 | Bypass on | primary | `Power` | "Connected" |
 | Bypass off | `muted-foreground` | `Power` | "Disconnected" |
@@ -174,7 +177,7 @@ We mix libraries and pick **whatever fits the job best**. Code is copied into `s
 | Long lists (logs) | Virtuoso |
 | Live charts (latency over time) | Liveline; static charts: recharts |
 | Shared state | zustand |
-| Class names / variants | `cn()` (clsx + tailwind-merge), cva |
+| Class names / variants | `cn()` (clsx + tailwind-merge); add cva when a component needs variants |
 | Icons | lucide-react |
 | Wizard / empty state flourish | Magic UI or Rare UI, restyled to our tokens |
 | Website hero effects | Aceternity UI / Magic UI |

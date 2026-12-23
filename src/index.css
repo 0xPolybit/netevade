@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -147,8 +146,11 @@
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: inherit;
   }
   html {
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted-foreground) transparent;
     color-scheme: light;
   }
   html.dark {

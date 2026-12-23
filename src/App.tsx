@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
-import { cn } from "@/lib/utils";
-import { check, savedSites, Services, SERVICES, UDP, type Results } from "@/components/Services";
+import { cn, focusRing } from "@/lib/utils";
+import { check, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
 import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
@@ -20,10 +20,10 @@ let launched = false;
 let scanned = false;
 // Watched while connected if the user hasn't saved any sites of their own.
 const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
+// Matches the cap in check.rs.
+const WATCH_LIMIT = 20;
 
 const notify = (message: string) => invoke("notify", { message }).catch(console.error);
-
-const focusRing = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
 
 function App() {
   const [page, setPage] = useState(PAGES[0]);
@@ -44,7 +44,7 @@ function App() {
   const logged = useRef<Results>({});
   useEffect(() => {
     for (const [host, verdict] of Object.entries(checks))
-      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${UDP[host] ?? host}: ${verdict}`);
+      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${UDP[host] ?? host}: ${STATUS[verdict].label}`);
     logged.current = checks;
   }, [checks]);
 
@@ -90,14 +90,17 @@ function App() {
     setFailing([]);
     if (!on) return;
     let live = true;
-    const hosts = sites.length ? sites : WATCHED;
+    const hosts = sites.length ? sites.slice(0, WATCH_LIMIT) : WATCHED;
     let failed = false;
+    let last = "";
     const probe = () =>
       invoke<string[]>("failing_sites", { hosts }).then((list) => {
         if (!live) return;
         setFailing(list);
-        record(list.length ? `Can't load ${list.join(", ")}` : `Loaded all ${hosts.length} watched sites`);
         // Only on a change, not on every round.
+        const result = list.length ? `Can't load ${list.join(", ")}` : `Loaded all ${hosts.length} watched sites`;
+        if (result !== last) record(result);
+        last = result;
         if (list.length && !failed) notify(`Can't load ${list.map((h) => SERVICES[h] ?? h).join(", ")}.`);
         if (!list.length && failed) notify("Your sites load again.");
         failed = list.length > 0;
@@ -108,7 +111,7 @@ function App() {
       live = false;
       clearInterval(timer);
     };
-  }, [on, sites, secureDns, method]);
+  }, [on, sites, fast, secureDns, method]);
 
   useEffect(() => {
     if (launched) return;
@@ -172,7 +175,8 @@ function App() {
         ))}
       </nav>
 
-      <main className="flex flex-1 flex-col items-center overflow-auto p-8">
+      {/* The key makes each page open at the top, not where the last one was scrolled to. */}
+      <main key={page.name} className="flex flex-1 flex-col items-center overflow-auto p-8 [scrollbar-gutter:stable_both-edges]">
         {page.name === "Home" ? (
           <>
             <div className="m-auto flex flex-col items-center">
@@ -182,7 +186,7 @@ function App() {
                 disabled={busy}
                 aria-label={on ? "Disconnect" : "Connect"}
                 className={cn(
-                  "grid size-32 place-items-center rounded-full border transition duration-200 active:scale-95 motion-reduce:transition-none",
+                  "grid size-32 place-items-center rounded-full border transition duration-200 motion-safe:active:scale-95 motion-reduce:transition-none",
                   focusRing,
                   on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-muted",
                 )}
@@ -258,14 +262,14 @@ function App() {
                 </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="pt-6 text-center text-xs text-muted-foreground">
               Covers browsers and apps that use the Windows proxy. Steam downloads, games and voice chat aren't covered yet.
             </p>
           </>
         ) : page.name === "Services" ? (
           <Services {...{ sites, setSites, checks, setChecks, secureDns }} />
         ) : page.name === "Settings" ? (
-          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log }} />
+          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }} />
         ) : (
           <div className="w-full max-w-xl">
             <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>

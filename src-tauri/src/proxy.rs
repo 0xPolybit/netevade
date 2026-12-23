@@ -152,12 +152,18 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
     result
 }
 
-/// The client's first TLS record, or just its first 5 bytes if it isn't one.
+/// The client's first TLS record, or just its first bytes if it isn't one. Never
+/// waits for more than that takes, as other protocols may open with a single byte.
 fn read_hello(client: &mut TcpStream) -> io::Result<Vec<u8>> {
-    let mut record = vec![0u8; 5];
+    let mut record = vec![0u8; 1];
     client.read_exact(&mut record)?;
+    if record[0] != 0x16 {
+        return Ok(record);
+    }
+    record.resize(5, 0);
+    client.read_exact(&mut record[1..])?;
     let len = u16::from_be_bytes([record[3], record[4]]) as usize;
-    if record[0] != 0x16 || len > 16_640 {
+    if len > 16_640 {
         return Ok(record);
     }
     record.resize(5 + len, 0);
@@ -596,6 +602,27 @@ mod tests {
         let tls = TlsConnector::new().unwrap();
         assert!(tls.connect("discord.com", spare).is_ok());
         assert_eq!(methods("discord.com")[0], Method::Records);
+    }
+
+    #[test]
+    fn passes_on_a_message_shorter_than_a_tls_header() {
+        let site = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port().unwrap())).unwrap();
+        write!(
+            client,
+            "CONNECT {} HTTP/1.1\r\n\r\n",
+            site.local_addr().unwrap()
+        )
+        .unwrap();
+        assert!(read_head(&mut client).unwrap().contains("200"));
+        client.write_all(b"hi").unwrap();
+        let mut server = site.accept().unwrap().0;
+        server
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut got = [0u8; 2];
+        server.read_exact(&mut got).unwrap();
+        assert_eq!(&got, b"hi");
     }
 
     /// As from a tool that redirects apps here: only the address is in CONNECT.

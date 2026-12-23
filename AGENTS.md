@@ -30,8 +30,8 @@ Use **pnpm**, never npm or yarn.
 
 ```
 src/                  React front end
-  components/ui/      shadcn-style primitives (owned code, edit freely)
-  lib/utils.ts        cn() helper
+  components/         pages (Services, Settings); shadcn-style primitives go in ui/ when needed
+  lib/utils.ts        cn() helper, shared focus ring
   index.css           design tokens (Tailwind v4 @theme)
 src-tauri/            Tauri Rust app
   src/lib.rs          app builder, commands

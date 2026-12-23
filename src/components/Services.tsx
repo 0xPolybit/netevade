@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock, X } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, focusRing } from "@/lib/utils";
 
 export type Verdict = "works" | "name" | "dns" | "address" | "failed" | "shape" | "blocked" | "silent";
 export type Results = Record<string, Verdict | "checking">;
@@ -29,7 +29,7 @@ export const UDP: Record<string, string> = {
   minecraft: "Minecraft Bedrock",
 };
 
-const STATUS = {
+export const STATUS = {
   checking: { icon: LoaderCircle, label: "Checking…", color: "text-info-text" },
   works: { icon: CircleCheck, label: "Works", color: "text-success-text" },
   name: { icon: Lock, label: "Blocked by name", color: "text-warning-text" },
@@ -41,7 +41,7 @@ const STATUS = {
   silent: { icon: CircleX, label: "No answer", color: "text-destructive-text" },
 };
 
-const button = "h-9 rounded-lg px-4 text-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
+const button = `h-9 rounded-lg px-4 text-sm transition-colors disabled:pointer-events-none disabled:opacity-60 ${focusRing}`;
 
 export function check(host: string, setChecks: Props["setChecks"]) {
   setChecks((c) => ({ ...c, [host]: "checking" }));
@@ -92,7 +92,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
   const hints: Partial<Record<Verdict, string>> = {
     name: "NetEvade gets past this when connected.",
     dns: secureDns ? "Secure DNS takes care of this when connected." : "Turn on Secure DNS in Settings.",
-    address: "NetEvade can't fix this yet.",
+    address: "NetEvade can't get past this. A VPN may help.",
     failed: "The site may be down, or you're offline.",
   };
 
@@ -149,7 +149,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
             hosts.forEach(run);
             runUdp();
           }}
-          className={cn(button, "bg-primary text-primary-foreground")}
+          className={cn(button, "bg-primary text-primary-foreground hover:bg-primary/90")}
         >
           {busy ? "Checking…" : "Check all"}
         </button>
@@ -164,9 +164,9 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
           onChange={(e) => setSite(e.target.value)}
           aria-label="Site to check"
           placeholder="Add a site, like example.com"
-          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm outline-ring select-text focus-visible:outline-2 focus-visible:outline-offset-2"
+          className={cn("h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm select-text", focusRing)}
         />
-        <button type="submit" disabled={!site.trim()} className={cn(button, "border bg-card")}>
+        <button type="submit" disabled={!site.trim()} className={cn(button, "border bg-card hover:bg-muted")}>
           Add
         </button>
       </form>
@@ -193,7 +193,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
                     type="button"
                     aria-label={`Remove ${host}`}
                     onClick={() => setSites((s) => s.filter((h) => h !== host))}
-                    className="grid size-8 place-items-center rounded-lg text-muted-foreground outline-ring hover:bg-muted focus-visible:outline-2"
+                    className={cn("grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted", focusRing)}
                   >
                     <X className="size-4" aria-hidden />
                   </button>
@@ -205,7 +205,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
       </ul>
 
       <h2 className="mt-6 text-sm font-semibold">Games and voice</h2>
-      <p className="mt-1 text-sm text-muted-foreground">
+      <p className="mt-2 text-sm text-muted-foreground">
         Tested only: this traffic doesn't go through NetEvade. Check all sends a few small packets to Discord, Google, Cloudflare and two Minecraft servers.
       </p>
       <ul aria-live="polite" className="mt-2 divide-y rounded-xl border bg-card">

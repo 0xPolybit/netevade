@@ -102,6 +102,7 @@ pub fn failing(port: u16, hosts: Vec<String>) -> Vec<String> {
         let checks: Vec<_> = hosts
             .into_iter()
             .filter(|host| proxy::is_name(host))
+            // The window sends no more than this either; see WATCH_LIMIT.
             .take(20)
             .map(|host| scope.spawn(move || (!proxy::reaches(port, &host)).then_some(host)))
             .collect();

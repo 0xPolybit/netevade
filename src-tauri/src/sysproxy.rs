@@ -93,18 +93,27 @@ mod imp {
             .get_value::<String, _>("ProxyServer")
             .is_ok_and(|now| now == ours)
         {
-            settings.set_value("ProxyEnable", &0u32)?;
-            for name in KEPT {
-                match backup.get_value::<String, _>(name) {
-                    Ok(old) => settings.set_value(name, &old)?,
-                    Err(_) => settings.delete_value(name)?,
-                }
-            }
+            put_back(&settings, &backup)?;
             refresh();
         }
         hkcu.delete_subkey_all(BACKUP)?;
         if let Ok((run_once, _)) = hkcu.create_subkey(RUN_ONCE) {
             let _ = run_once.delete_value("NetEvadeRestore");
+        }
+        Ok(())
+    }
+
+    pub(super) fn put_back(settings: &RegKey, backup: &RegKey) -> io::Result<()> {
+        settings.set_value("ProxyEnable", &0u32)?;
+        for name in KEPT {
+            match backup.get_value::<String, _>(name) {
+                Ok(old) => settings.set_value(name, &old)?,
+                Err(_) => match settings.delete_value(name) {
+                    // Already gone, so there is nothing left to undo.
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                    result => result?,
+                },
+            }
         }
         Ok(())
     }
@@ -170,6 +179,27 @@ pub fn restore() -> std::io::Result<()> {
 #[cfg(all(test, windows))]
 mod tests {
     use std::fs;
+
+    use winreg::RegKey;
+    use winreg::enums::HKEY_CURRENT_USER;
+
+    #[test]
+    fn puts_the_old_proxy_back_even_if_a_value_is_gone() {
+        let path = format!(r"Software\NetEvade-test-{}", std::process::id());
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let (settings, _) = hkcu.create_subkey(format!(r"{path}\settings")).unwrap();
+        let (backup, _) = hkcu.create_subkey(format!(r"{path}\backup")).unwrap();
+        settings.set_value("ProxyEnable", &1u32).unwrap();
+        settings.set_value("ProxyServer", &"ours").unwrap();
+        // ProxyOverride is in neither, as when the user clears it in Windows.
+        backup.set_value("ProxyServer", &"theirs").unwrap();
+        let result = super::imp::put_back(&settings, &backup);
+        let server: String = settings.get_value("ProxyServer").unwrap();
+        let enabled: u32 = settings.get_value("ProxyEnable").unwrap();
+        hkcu.delete_subkey_all(&path).unwrap();
+        result.unwrap();
+        assert_eq!((server.as_str(), enabled), ("theirs", 0));
+    }
 
     #[test]
     fn recovery_copy_follows_the_program() {

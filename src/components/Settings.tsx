@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { focusRing } from "@/lib/utils";
 import { savedTheme, setTheme, type Theme } from "@/lib/theme";
 import { version } from "../../package.json";
 
@@ -13,9 +14,10 @@ type Props = {
   autoConnect: boolean;
   setAutoConnect: (value: boolean) => void;
   log: string[];
+  on: boolean;
 };
 
-const control = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
+const control = `shrink-0 ${focusRing}`;
 const select = `${control} h-9 rounded-lg border border-input bg-card px-3 text-sm`;
 const checkbox = `${control} size-5 accent-primary`;
 
@@ -43,13 +45,13 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 function Fixed({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-4 px-4 py-3 text-sm">
-      <dt>{label}</dt>
+      <dt className="shrink-0">{label}</dt>
       <dd className="select-text text-right text-muted-foreground">{value}</dd>
     </div>
   );
 }
 
-export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log }: Props) {
+export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }: Props) {
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   const [autostart, setAutostart] = useState(false);
   const [port, setPort] = useState<number | null>(null);
@@ -57,8 +59,12 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
 
   useEffect(() => {
     invoke<boolean>("autostart").then(setAutostart, (e) => setError(String(e)));
-    invoke<number | null>("proxy_port").then(setPort, (e) => setError(String(e)));
   }, []);
+
+  // The proxy may start while this page is open, from the tray menu.
+  useEffect(() => {
+    invoke<number | null>("proxy_port").then(setPort, (e) => setError(String(e)));
+  }, [on]);
 
   function changeAutostart(on: boolean) {
     setError("");
@@ -137,11 +143,11 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
       </Group>
 
       <details className="mt-6">
-        <summary className={`${control} cursor-pointer rounded text-sm font-semibold`}>Activity log</summary>
+        <summary className={`${focusRing} cursor-pointer rounded-lg text-sm font-semibold`}>Activity log</summary>
         <p className="mt-2 text-xs text-muted-foreground">Newest first. Cleared when you quit.</p>
-        <pre className="mt-2 max-h-64 overflow-auto rounded-xl border bg-card p-4 font-mono text-[13px] whitespace-pre-wrap select-text">
-          {log.join("\n") || "Nothing yet."}
-        </pre>
+        <div className="mt-2 overflow-hidden rounded-xl border bg-card">
+          <pre className="max-h-64 overflow-auto p-4 font-mono text-[13px] whitespace-pre-wrap select-text">{log.join("\n") || "Nothing yet."}</pre>
+        </div>
       </details>
     </div>
   );
