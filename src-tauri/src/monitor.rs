@@ -4,12 +4,16 @@
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::thread;
 use std::time::{Duration, Instant};
 
 pub static DOWN: AtomicU64 = AtomicU64::new(0);
 pub static UP: AtomicU64 = AtomicU64::new(0);
+
+/// Set by the first connect. The app uses the proxy itself before that, such as to
+/// check for updates, and that isn't the user's traffic.
+static CONNECTED: AtomicBool = AtomicBool::new(false);
 
 /// Seconds shown on the graph. Matches Monitor.tsx.
 const KEPT: usize = 60;
@@ -61,6 +65,7 @@ pub fn start() {
 
 /// Starts again from zero, for a new connection.
 pub fn reset() {
+    CONNECTED.store(true, Relaxed);
     DOWN.store(0, Relaxed);
     UP.store(0, Relaxed);
     HISTORY.lock().unwrap_or_else(|e| e.into_inner()).clear();
@@ -69,6 +74,9 @@ pub fn reset() {
 /// Total bytes down and up since connecting, and the last minute's speeds.
 #[tauri::command]
 pub fn traffic() -> (u64, u64, Vec<(u64, u64)>) {
+    if !CONNECTED.load(Relaxed) {
+        return Default::default();
+    }
     let history = HISTORY.lock().unwrap_or_else(|e| e.into_inner());
     (
         DOWN.load(Relaxed),
@@ -87,5 +95,14 @@ mod tests {
         assert_eq!(per_second(100, 1100, second), 1000);
         assert_eq!(per_second(100, 1100, second * 2), 500);
         assert_eq!(per_second(1100, 0, second), 0);
+    }
+
+    #[test]
+    fn shows_nothing_before_the_first_connect() {
+        DOWN.fetch_add(1, Relaxed);
+        assert_eq!(traffic(), (0, 0, vec![]));
+        // Not reset(), as other tests share the totals.
+        CONNECTED.store(true, Relaxed);
+        assert!(traffic().0 > 0);
     }
 }
