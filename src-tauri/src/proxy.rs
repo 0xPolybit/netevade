@@ -35,6 +35,9 @@ pub static METHOD: AtomicUsize = AtomicUsize::new(0);
 // shortcut: forgotten on quit, which also keeps visited names off the disk.
 static LEARNED: LazyLock<Mutex<HashMap<String, Method>>> = LazyLock::new(Default::default);
 
+/// Always the same when it is free, so other tools can be pointed at it.
+const USUAL_PORT: u16 = 28470;
+
 static PORT: Mutex<Option<u16>> = Mutex::new(None);
 
 /// The port, if the proxy has been started.
@@ -49,7 +52,8 @@ pub fn port() -> io::Result<u16> {
     if let Some(p) = *port {
         return Ok(p);
     }
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, USUAL_PORT))
+        .or_else(|_| TcpListener::bind((Ipv4Addr::LOCALHOST, 0)))?;
     let p = listener.local_addr()?.port();
     // shortcut: two threads per tunnel; move to tokio if thread count ever matters.
     thread::spawn(move || {
@@ -115,7 +119,8 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
             server.set_nodelay(true)?;
         }
         if is_hello(&hello) {
-            let (answered, reply) = negotiate(server, || dial(host, port), &hello, host)?;
+            let name = site_name(&hello).unwrap_or(host);
+            let (answered, reply) = negotiate(server, || dial(host, port), &hello, name)?;
             server = answered;
             client.write_all(&reply)?;
         } else {
@@ -135,7 +140,8 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
     } else {
         read_hello(&mut client).and_then(|hello| {
             if is_hello(&hello) {
-                write_hello(&mut server, &hello, host, methods(host)[0])
+                let name = site_name(&hello).unwrap_or(host);
+                write_hello(&mut server, &hello, name, methods(name)[0])
             } else {
                 server.write_all(&hello)
             }
@@ -161,6 +167,38 @@ fn read_hello(client: &mut TcpStream) -> io::Result<Vec<u8>> {
 
 fn is_hello(record: &[u8]) -> bool {
     record[0] == 0x16 && record.len() > 5
+}
+
+/// The site name inside a ClientHello. Tools that redirect other apps here only
+/// know the address, so the CONNECT line may not have it.
+fn site_name(record: &[u8]) -> Option<&str> {
+    fn take<'a>(rest: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
+        let (head, tail) = rest.split_at_checked(n)?;
+        *rest = tail;
+        Some(head)
+    }
+    /// A field that starts with its own length, `width` bytes wide.
+    fn field<'a>(rest: &mut &'a [u8], width: usize) -> Option<&'a [u8]> {
+        let len = take(rest, width)?;
+        take(rest, len.iter().fold(0, |n, &b| n << 8 | b as usize))
+    }
+    let mut rest = record;
+    // Record header, message type and length, version and random.
+    take(&mut rest, 5 + 4 + 2 + 32)?;
+    field(&mut rest, 1)?; // session id
+    field(&mut rest, 2)?; // cipher suites
+    field(&mut rest, 1)?; // compression
+    let mut extensions = field(&mut rest, 2)?;
+    loop {
+        let kind = take(&mut extensions, 2)?;
+        let mut body = field(&mut extensions, 2)?;
+        if kind == [0, 0] {
+            // List length, then the name type.
+            take(&mut body, 2 + 1)?;
+            let name = std::str::from_utf8(field(&mut body, 2)?).ok()?;
+            return is_name(name).then_some(name);
+        }
+    }
 }
 
 /// Which methods to use for `host`, best guess first.
@@ -456,6 +494,19 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_name_from_a_real_hello() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        thread::spawn(move || TlsConnector::new().unwrap().connect("Fake.test", client));
+        let hello = read_hello(&mut listener.accept().unwrap().0).unwrap();
+        assert!(site_name(&hello).unwrap().eq_ignore_ascii_case("fake.test"));
+        // Cut short anywhere, it gives up instead of panicking.
+        for end in 0..hello.len() {
+            assert!(site_name(&hello[..end]).is_none());
+        }
+    }
+
+    #[test]
     fn parses_connect_target() {
         assert_eq!(
             target("CONNECT a.com:443 HTTP/1.1\r\n"),
@@ -542,6 +593,23 @@ mod tests {
         let tls = TlsConnector::new().unwrap();
         assert!(tls.connect("discord.com", spare).is_ok());
         assert_eq!(methods("discord.com")[0], Method::Records);
+    }
+
+    /// As from a tool that redirects apps here: only the address is in CONNECT.
+    #[test]
+    fn cuts_the_name_when_given_an_address() {
+        let site = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port().unwrap())).unwrap();
+        write!(
+            client,
+            "CONNECT {} HTTP/1.1\r\n\r\n",
+            site.local_addr().unwrap()
+        )
+        .unwrap();
+        assert!(read_head(&mut client).unwrap().contains("200"));
+        thread::spawn(move || TlsConnector::new().unwrap().connect("fake.test", client));
+        let first = read_hello(&mut site.accept().unwrap().0).unwrap();
+        assert!(first.ends_with(b"fake"));
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored` on a blocking network.

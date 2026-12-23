@@ -10,6 +10,10 @@ Connect points the Windows HTTPS proxy at a small proxy inside the app. It break
 
 Networks that also block by DNS need **Settings > Secure DNS**, which looks names up through Cloudflare, or Google if Cloudflare can't be reached. It is off by default; after you first connect, NetEvade checks a few popular sites and offers to turn it on if one is blocked this way.
 
+### Apps that ignore the Windows proxy
+
+Steam's sign-in and downloads, for example. A tool such as [ProxyBridge](https://github.com/InterceptSuite/ProxyBridge) can send chosen apps through NetEvade: add an **HTTP** proxy at `127.0.0.1` port `28470`, then a TCP rule for the app (`steam.exe`). Don't add a rule for NetEvade itself or for every app, or its traffic goes in a circle. The proxy starts when you first connect and runs until you quit; if something else is using that port, NetEvade picks another and shows it in Settings. ProxyBridge is a separate program that needs admin rights, and this setup hasn't been tested with Steam yet.
+
 ## Stack
 
 Tauri v2 · React 19 · TypeScript · Vite · Tailwind CSS v4 · shadcn/ui conventions
