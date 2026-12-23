@@ -107,7 +107,13 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
     // On 443 the client speaks first, so nothing is relayed back until a method
     // has got an answer and the browser can't tell that others were tried.
     if port == 443 {
+        let opened = Instant::now();
         let hello = read_hello(&mut client)?;
+        // Sites hang up on silent connections, which would look like a block.
+        if opened.elapsed() > Duration::from_secs(5) {
+            server = dial(host, port)?;
+            server.set_nodelay(true)?;
+        }
         if is_hello(&hello) {
             let (answered, reply) = negotiate(server, || dial(host, port), &hello, host)?;
             server = answered;
@@ -495,6 +501,19 @@ mod tests {
             let ips = query(resolver, "example.com");
             assert!(ips.is_some_and(|i| !i.is_empty()), "{}", resolver.1);
         }
+    }
+
+    /// discord.com hangs up on a silent connection after about 15 seconds.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn stale_spare_tunnel_is_not_taken_for_a_block() {
+        let mut spare = TcpStream::connect((Ipv4Addr::LOCALHOST, port().unwrap())).unwrap();
+        write!(spare, "CONNECT discord.com:443 HTTP/1.1\r\n\r\n").unwrap();
+        assert!(read_head(&mut spare).unwrap().contains("200"));
+        thread::sleep(Duration::from_secs(20));
+        let tls = TlsConnector::new().unwrap();
+        assert!(tls.connect("discord.com", spare).is_ok());
+        assert_eq!(methods("discord.com")[0], Method::Records);
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored` on a blocking network.
