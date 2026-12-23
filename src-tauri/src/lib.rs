@@ -4,6 +4,7 @@ mod glow;
 mod proxy;
 mod sysproxy;
 mod tray;
+mod udp;
 
 use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
@@ -53,6 +54,13 @@ async fn failing_sites(hosts: Vec<String>) -> Vec<String> {
     })
     .await
     .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn check_udp() -> Result<[(&'static str, &'static str); 3], String> {
+    tauri::async_runtime::spawn_blocking(udp::check)
+        .await
+        .map_err(|e| format!("Couldn't run the check: {e}"))
 }
 
 /// False when neither resolver answers. Successes are cached, so polling is cheap.
@@ -123,6 +131,7 @@ pub fn run() {
             set_autostart,
             proxy_port,
             check_site,
+            check_udp,
             failing_sites,
             secure_dns_ok,
             glow::pulse,

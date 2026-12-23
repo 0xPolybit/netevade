@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export type Verdict = "works" | "name" | "dns" | "address" | "failed";
+export type Verdict = "works" | "name" | "dns" | "address" | "failed" | "shape" | "blocked" | "silent";
 export type Results = Record<string, Verdict | "checking">;
 
 export const SERVICES: Record<string, string> = {
@@ -22,6 +22,13 @@ export const SERVICES: Record<string, string> = {
   "github.com": "GitHub",
 };
 
+/** Not carried by NetEvade, only tested. Keys match udp.rs. */
+export const UDP: Record<string, string> = {
+  discord: "Discord voice",
+  calls: "Browser calls (WebRTC)",
+  minecraft: "Minecraft Bedrock",
+};
+
 const STATUS = {
   checking: { icon: LoaderCircle, label: "Checking…", color: "text-info-text" },
   works: { icon: CircleCheck, label: "Works", color: "text-success-text" },
@@ -29,6 +36,9 @@ const STATUS = {
   dns: { icon: Globe, label: "DNS problem", color: "text-warning-text" },
   address: { icon: BrickWall, label: "Blocked by address", color: "text-destructive-text" },
   failed: { icon: CircleX, label: "Couldn't reach", color: "text-destructive-text" },
+  shape: { icon: Lock, label: "Blocked by type", color: "text-warning-text" },
+  blocked: { icon: BrickWall, label: "Blocked", color: "text-destructive-text" },
+  silent: { icon: CircleX, label: "No answer", color: "text-destructive-text" },
 };
 
 const button = "h-9 rounded-lg px-4 text-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
@@ -41,6 +51,17 @@ export function check(host: string, setChecks: Props["setChecks"]) {
       setChecks(({ [host]: _, ...rest }) => rest);
       throw e;
     },
+  );
+}
+
+function Status({ state }: { state?: Verdict | "checking" }) {
+  if (!state) return <span className="text-sm text-muted-foreground">Not checked</span>;
+  const status = STATUS[state];
+  return (
+    <span className={cn("flex shrink-0 items-center gap-1.5 text-sm", status.color)}>
+      <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
+      {status.label}
+    </span>
   );
 }
 
@@ -75,6 +96,25 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
     failed: "The site may be down, or you're offline.",
   };
 
+  const udpHints: Partial<Record<Verdict, string>> = {
+    failed: "Couldn't get Discord's list of voice servers.",
+    shape: "This network picks out Discord calls and drops them. NetEvade can't get past that yet.",
+    blocked: "Other game and voice traffic gets through, so its servers or ports are blocked. A VPN may help.",
+    silent: "This network may block all game and voice traffic, or you're offline. A VPN may help.",
+  };
+
+  function runUdp() {
+    const all = (state: Verdict | "checking") => Object.fromEntries(Object.keys(UDP).map((key) => [key, state]));
+    setChecks((c) => ({ ...c, ...all("checking") }));
+    invoke<[string, Verdict][]>("check_udp").then(
+      (verdicts) => setChecks((c) => ({ ...c, ...Object.fromEntries(verdicts) })),
+      (e) => {
+        setChecks((c) => Object.fromEntries(Object.entries(c).filter(([key]) => !(key in UDP))));
+        setError(String(e));
+      },
+    );
+  }
+
   const run = (host: string) => check(host, setChecks).catch((e) => setError(String(e)));
 
   // Saved only once the check has accepted it as a site name.
@@ -107,6 +147,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
           onClick={() => {
             setError("");
             hosts.forEach(run);
+            runUdp();
           }}
           className={cn(button, "bg-primary text-primary-foreground")}
         >
@@ -114,8 +155,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
         </button>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Sites you add are saved. A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google. Only
-        websites are tested, not game or voice traffic.
+        Sites you add are saved. A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google.
       </p>
 
       <form onSubmit={submit} className="mt-4 flex gap-2">
@@ -139,7 +179,6 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
       <ul aria-live="polite" className="mt-4 divide-y rounded-xl border bg-card">
         {hosts.map((host) => {
           const state = checks[host];
-          const status = state && STATUS[state];
           const hint = state && state !== "checking" && hints[state];
           return (
             <li key={host} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
@@ -148,14 +187,7 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
                 {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
               </span>
               <span className="flex shrink-0 items-center gap-3">
-                {status ? (
-                  <span className={cn("flex items-center gap-1.5 text-sm", status.color)}>
-                    <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
-                    {status.label}
-                  </span>
-                ) : (
-                  <span className="text-sm text-muted-foreground">Not checked</span>
-                )}
+                <Status state={state} />
                 {!(host in SERVICES) && (
                   <button
                     type="button"
@@ -167,6 +199,26 @@ export function Services({ sites, setSites, checks, setChecks, secureDns }: Prop
                   </button>
                 )}
               </span>
+            </li>
+          );
+        })}
+      </ul>
+
+      <h2 className="mt-6 text-sm font-semibold">Games and voice</h2>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Tested only: this traffic doesn't go through NetEvade. Check all sends a few small packets to Discord, Google, Cloudflare and two Minecraft servers.
+      </p>
+      <ul aria-live="polite" className="mt-2 divide-y rounded-xl border bg-card">
+        {Object.entries(UDP).map(([key, name]) => {
+          const state = checks[key];
+          const hint = state && state !== "checking" && udpHints[state];
+          return (
+            <li key={key} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
+              <span className="min-w-0">
+                <span className="block text-sm">{name}</span>
+                {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
+              </span>
+              <Status state={state} />
             </li>
           );
         })}

@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { check, savedSites, Services, SERVICES, type Results } from "@/components/Services";
+import { check, savedSites, Services, SERVICES, UDP, type Results } from "@/components/Services";
 import { Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
@@ -44,7 +44,7 @@ function App() {
   const logged = useRef<Results>({});
   useEffect(() => {
     for (const [host, verdict] of Object.entries(checks))
-      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${host}: ${verdict}`);
+      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${UDP[host] ?? host}: ${verdict}`);
     logged.current = checks;
   }, [checks]);
 

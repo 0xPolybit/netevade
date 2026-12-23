@@ -9,7 +9,7 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use native_tls::TlsConnector;
+use native_tls::{TlsConnector, TlsStream};
 
 /// Fast: both records in one packet. Otherwise each record is sent on its own.
 pub static FAST: AtomicBool = AtomicBool::new(false);
@@ -448,19 +448,22 @@ fn addresses(reply: &str) -> Option<Vec<IpAddr>> {
     )
 }
 
+/// A TLS connection to `host` through the proxy. `at` is the name or address to
+/// ask the proxy for.
+pub fn open(port: u16, at: &str, host: &str) -> Option<TlsStream<TcpStream>> {
+    let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    write!(s, "CONNECT {at}:443 HTTP/1.1\r\n\r\n").ok()?;
+    read_head(&mut s)
+        .ok()?
+        .starts_with("HTTP/1.1 200")
+        .then_some(())?;
+    TlsConnector::new().ok()?.connect(host, s).ok()
+}
+
 /// True if a real TLS handshake with `host` completes through the proxy.
 pub fn reaches(port: u16, host: &str) -> bool {
-    let attempt = || -> Option<()> {
-        let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).ok()?;
-        s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
-        write!(s, "CONNECT {host}:443 HTTP/1.1\r\n\r\n").ok()?;
-        read_head(&mut s)
-            .ok()?
-            .starts_with("HTTP/1.1 200")
-            .then_some(())?;
-        TlsConnector::new().ok()?.connect(host, s).ok().map(drop)
-    };
-    attempt().is_some()
+    open(port, host, host).is_some()
 }
 
 /// Proves traffic gets through before Windows is pointed at the proxy.
