@@ -293,8 +293,11 @@ pub fn write_hello(
     // A segment sent with a TTL of 1 dies at the first hop, so Windows sends it
     // again after the rest has already gone. It resends everything from there on,
     // so only the first record's last byte is lost: the resend starts mid-name.
-    // IPv6 has no TTL here, so it is skipped.
-    if let (Method::Disorder, [first, rest @ ..], Ok(ttl)) = (method, &parts[..], server.ttl()) {
+    // Windows refuses to change this on IPv6, so that gets the plain split instead.
+    if let (Method::Disorder, [first, rest @ ..], true) =
+        (method, &parts[..], server.peer_addr()?.is_ipv4())
+    {
+        let ttl = server.ttl()?;
         let (early, late) = first.split_at(first.len() - 1);
         server.write_all(early)?;
         thread::sleep(pause);
@@ -629,6 +632,19 @@ mod tests {
         assert!(resent.starts_with(b"e"));
         let whole = [&early[..n], &resent].concat();
         assert_eq!(whole, split(hello, "fake.test").concat());
+    }
+
+    #[test]
+    fn disorder_still_sends_everything_over_ipv6() {
+        let listener = TcpListener::bind("[::1]:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        let hello = b"\x16\x03\x01\x00\x0b.fake.test.";
+        write_hello(&mut client, hello, "fake.test", Method::Disorder).unwrap();
+        drop(client);
+        let mut seen = Vec::new();
+        server.read_to_end(&mut seen).unwrap();
+        assert_eq!(seen, split(hello, "fake.test").concat());
     }
 
     #[test]
