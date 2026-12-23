@@ -40,8 +40,8 @@ impl Write for Split<'_> {
 }
 
 fn open(ips: &[IpAddr]) -> Option<TcpStream> {
-    ips.iter()
-        .find_map(|&ip| TcpStream::connect_timeout(&SocketAddr::new(ip, 443), TIMEOUT).ok())
+    let addrs = ips.iter().map(|&ip| SocketAddr::new(ip, 443)).collect();
+    proxy::connect_first(addrs, TIMEOUT).ok()
 }
 
 /// True if a TLS handshake completes with a certificate that matches `host`.

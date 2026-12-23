@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -36,6 +36,9 @@ pub static METHOD: AtomicUsize = AtomicUsize::new(0);
 
 // shortcut: forgotten on quit, which also keeps visited names off the disk.
 static LEARNED: LazyLock<Mutex<HashMap<String, Method>>> = LazyLock::new(Default::default);
+
+/// How long an address has to answer before the next is tried too.
+const HEAD_START: Duration = Duration::from_millis(250);
 
 /// Always the same when it is free, so other tools can be pointed at it.
 const USUAL_PORT: u16 = 28470;
@@ -350,14 +353,41 @@ fn dial(host: &str, port: u16) -> io::Result<TcpStream> {
             .collect(),
         None => (host, port).to_socket_addrs()?.collect(),
     };
+    connect_first(addrs, Duration::from_secs(8))
+}
+
+/// The first address to answer. Each gets a short head start on the next, as in
+/// browsers, so one dead address doesn't hold up the site. All get three goes, as
+/// some networks lose connections at random and a fresh one gets through.
+pub fn connect_first(addrs: Vec<SocketAddr>, timeout: Duration) -> io::Result<TcpStream> {
+    let (tx, rx) = mpsc::channel();
+    let tries = addrs.len() * 3;
+    let mut addrs = addrs.into_iter().cycle().take(tries).peekable();
+    let mut waiting = 0;
     let mut last = io::Error::other("no address for host");
-    for addr in addrs {
-        match TcpStream::connect_timeout(&addr, Duration::from_secs(8)) {
-            Ok(s) => return Ok(s),
-            Err(e) => last = e,
+    loop {
+        if let Some(addr) = addrs.next() {
+            let tx = tx.clone();
+            // One that loses the race is closed when nobody receives it.
+            thread::spawn(move || tx.send(TcpStream::connect_timeout(&addr, timeout)));
+            waiting += 1;
+        } else if waiting == 0 {
+            return Err(last);
+        }
+        let wait = if addrs.peek().is_some() {
+            HEAD_START
+        } else {
+            timeout
+        };
+        match rx.recv_timeout(wait) {
+            Ok(Ok(server)) => return Ok(server),
+            Ok(Err(e)) => {
+                last = e;
+                waiting -= 1;
+            }
+            Err(_) => {}
         }
     }
-    Err(last)
 }
 
 /// A plain host name. Names go into request lines, so nothing else gets through.
@@ -537,6 +567,22 @@ mod tests {
         );
         assert_eq!(target("CONNECT [::1]:443 HTTP/1.1\r\n"), Some(("::1", 443)));
         assert_eq!(target("GET http://a.com/ HTTP/1.1\r\n"), None);
+    }
+
+    #[test]
+    fn a_dead_address_does_not_hold_up_the_next() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let live = listener.local_addr().unwrap();
+        // Reserved for documentation, so nothing answers there.
+        let dead = SocketAddr::from(([192, 0, 2, 1], 443));
+        let start = Instant::now();
+        let server = connect_first(vec![dead, live], Duration::from_secs(4)).unwrap();
+        assert_eq!(server.peer_addr().unwrap(), live);
+        assert!(start.elapsed() < Duration::from_secs(2));
+
+        drop(listener);
+        assert!(connect_first(vec![live, live], Duration::from_millis(500)).is_err());
+        assert!(connect_first(vec![], Duration::from_secs(4)).is_err());
     }
 
     /// A stand-in server that drops the first connection and answers the second.
