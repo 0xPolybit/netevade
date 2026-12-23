@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn, focusRing } from "@/lib/utils";
-import { check, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
+import { check, DECOYS, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
 import { METHODS, Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
@@ -53,7 +53,7 @@ function App() {
   const logged = useRef<Results>({});
   useEffect(() => {
     for (const [host, verdict] of Object.entries(checks))
-      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${UDP[host] ?? host}: ${STATUS[verdict].label}`);
+      if (verdict !== "checking" && logged.current[host] !== verdict) record(`Check ${UDP[host] ?? DECOYS[host] ?? host}: ${STATUS[verdict].label}`);
     logged.current = checks;
   }, [checks]);
 
@@ -173,7 +173,7 @@ function App() {
 
   function report() {
     const settings = [on ? "connected" : "disconnected", fast ? "fast" : "reliable", `method ${METHODS[Number(method)]}`, `Secure DNS ${secureDns ? "on" : "off"}`];
-    const results = Object.entries(checks).map(([host, verdict]) => `${UDP[host] ?? host}: ${STATUS[verdict].label}`);
+    const results = Object.entries(checks).map(([host, verdict]) => `${UDP[host] ?? DECOYS[host] ?? host}: ${STATUS[verdict].label}`);
     return [`NetEvade ${version}, ${new Date().toLocaleString()}`, settings.join(", "), "", "Checks", ...(results.length ? results : ["None yet"]), "", "Activity, newest first", ...log].join("\n");
   }
 

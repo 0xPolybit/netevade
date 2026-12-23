@@ -29,6 +29,13 @@ export const UDP: Record<string, string> = {
   minecraft: "Minecraft Bedrock",
 };
 
+/** Tried ahead of a Discord call that got no answer; the results go in the report. */
+export const DECOYS: Record<string, string> = {
+  bytes: "Discord voice after two single bytes",
+  stun: "Discord voice after a STUN packet",
+  quic: "Discord voice after a QUIC packet",
+};
+
 export const STATUS = {
   checking: { icon: LoaderCircle, label: "Checking…", color: "text-info-text" },
   works: { icon: CircleCheck, label: "Works", color: "text-success-text" },
@@ -100,14 +107,16 @@ export function Services({ sites, setSites, checks, setChecks, secureDns, report
 
   const udpHints: Partial<Record<Verdict, string>> = {
     failed: "Couldn't get Discord's list of voice servers.",
-    shape: "This network picks out Discord calls and drops them. NetEvade can't get past that yet.",
+    shape: Object.keys(DECOYS).some((key) => checks[key] === "works")
+      ? "This network drops Discord calls, but a test got one past it. NetEvade can't do that for real calls yet. Copy report has the details."
+      : "This network picks out Discord calls and drops them. NetEvade can't get past that yet.",
     blocked: "Other game and voice traffic gets through, so its servers or ports are blocked. A VPN may help.",
     silent: "This network may block all game and voice traffic, or you're offline. A VPN may help.",
   };
 
   function runUdp() {
     const all = (state: Verdict | "checking") => Object.fromEntries(Object.keys(UDP).map((key) => [key, state]));
-    setChecks((c) => ({ ...c, ...all("checking") }));
+    setChecks((c) => ({ ...Object.fromEntries(Object.entries(c).filter(([key]) => !(key in DECOYS))), ...all("checking") }));
     invoke<[string, Verdict][]>("check_udp").then(
       (verdicts) => setChecks((c) => ({ ...c, ...Object.fromEntries(verdicts) })),
       (e) => {

@@ -58,7 +58,7 @@ async fn failing_sites(hosts: Vec<String>) -> Vec<String> {
 }
 
 #[tauri::command]
-async fn check_udp() -> Result<[(&'static str, &'static str); 3], String> {
+async fn check_udp() -> Result<Vec<(&'static str, &'static str)>, String> {
     tauri::async_runtime::spawn_blocking(udp::check)
         .await
         .map_err(|e| format!("Couldn't run the check: {e}"))
