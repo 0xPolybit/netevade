@@ -6,7 +6,7 @@ A local desktop app that gets you past SNI-based firewalls (campus, office, ISP)
 
 ## Install
 
-Download the setup file from [Releases](https://github.com/0xPolybit/netevade/releases) and run it (64-bit Windows 10 or 11, no admin rights). It isn't code-signed yet, so Windows may warn you; the release notes say what to do and how to check the file.
+Download the setup file from [Releases](https://github.com/0xPolybit/netevade/releases) and run it (64-bit Windows 10 or 11, no admin rights). It isn't code-signed yet, so Windows may warn you; the release notes say what to do and how to check the file. NetEvade can tell you when a newer version is out: turn on **Settings > Check for updates**. It is off by default, because it asks GitHub once a day.
 
 ## How it works
 

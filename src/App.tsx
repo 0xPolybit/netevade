@@ -25,6 +25,11 @@ const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
 // Matches the cap in check.rs.
 const WATCH_LIMIT = 20;
 
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+// When GitHub last said which version is newest.
+let lastLook = 0;
+
 const LOGIN = "This network wants you to sign in first.";
 
 const outlined = `h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent ${focusRing}`;
@@ -72,6 +77,48 @@ function App() {
   const [method, setMethod] = useState(() => localStorage.getItem("method") ?? "0");
 
   const [autoConnect, setAutoConnect] = useState(() => localStorage.getItem("autoConnect") === "1");
+
+  // Off by default, as it contacts GitHub.
+  const [checkUpdates, setCheckUpdates] = useState(() => localStorage.getItem("checkUpdates") === "1");
+  // A version, "" if there is nothing newer, null until GitHub has answered.
+  const [update, setUpdate] = useState<string | null>(null);
+  const [updateError, setUpdateError] = useState("");
+  const [skipped, setSkipped] = useState(() => localStorage.getItem("skippedUpdate"));
+
+  // Also on connecting, which may be what makes GitHub reachable.
+  useEffect(() => {
+    localStorage.setItem("checkUpdates", checkUpdates ? "1" : "0");
+    if (!checkUpdates) {
+      lastLook = 0;
+      setUpdate(null);
+      setUpdateError("");
+      return;
+    }
+    let live = true;
+    const look = () => {
+      if (Date.now() - lastLook < DAY) return;
+      invoke<string | null>("check_update").then(
+        (version) => {
+          if (!live) return;
+          lastLook = Date.now();
+          setUpdate(version ?? "");
+          setUpdateError("");
+        },
+        (e) => live && setUpdateError(String(e)),
+      );
+    };
+    look();
+    const timer = setInterval(look, HOUR);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [checkUpdates, on]);
+
+  function skipUpdate() {
+    localStorage.setItem("skippedUpdate", update ?? "");
+    setSkipped(update);
+  }
 
   useEffect(() => {
     localStorage.setItem("autoConnect", autoConnect ? "1" : "0");
@@ -311,6 +358,19 @@ function App() {
                   Secure DNS can't be reached, so your network's DNS is being used.
                 </p>
               )}
+              {update && update !== skipped && (
+                <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
+                  <p>NetEvade {update} is out. You have {version}.</p>
+                  <div className="mt-3 flex justify-center gap-2">
+                    <button type="button" onClick={() => invoke("open_releases").catch((e) => setError(String(e)))} className={outlined}>
+                      Open download page
+                    </button>
+                    <button type="button" onClick={skipUpdate} className={cn("h-9 rounded-lg px-4 text-muted-foreground hover:bg-muted", focusRing)}>
+                      Skip this version
+                    </button>
+                  </div>
+                </div>
+              )}
               {on && !login && !secureDns && !declined && poisoned && (
                 <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
                   <p>Your network gives a wrong address for {SERVICES[poisoned] ?? poisoned}. Secure DNS fixes that.</p>
@@ -337,7 +397,7 @@ function App() {
         ) : page.name === "Monitor" ? (
           <Monitor on={on} />
         ) : page.name === "Settings" ? (
-          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }} />
+          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, checkUpdates, setCheckUpdates, update, updateError, log, on }} />
         ) : (
           <div className="w-full max-w-xl">
             <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>

@@ -126,8 +126,13 @@ fn replaced(at: impl ToSocketAddrs) -> io::Result<bool> {
 }
 
 pub fn open_login_page() -> io::Result<()> {
+    browse(&format!("http://{TEST_SITE}/redirect"))
+}
+
+/// Opens a page in the user's browser. Only for addresses fixed in the code.
+pub fn browse(url: &str) -> io::Result<()> {
     std::process::Command::new("explorer")
-        .arg(format!("http://{TEST_SITE}/redirect"))
+        .arg(url)
         .spawn()
         .map(drop)
 }

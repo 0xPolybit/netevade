@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { focusRing } from "@/lib/utils";
+import { cn, focusRing } from "@/lib/utils";
 import { savedTheme, setTheme, type Theme } from "@/lib/theme";
 import { version } from "../../package.json";
 
@@ -13,6 +13,10 @@ type Props = {
   setMethod: (value: string) => void;
   autoConnect: boolean;
   setAutoConnect: (value: boolean) => void;
+  checkUpdates: boolean;
+  setCheckUpdates: (value: boolean) => void;
+  update: string | null;
+  updateError: string;
   log: string[];
   on: boolean;
 };
@@ -54,7 +58,7 @@ function Fixed({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }: Props) {
+export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, checkUpdates, setCheckUpdates, update, updateError, log, on }: Props) {
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   const [autostart, setAutostart] = useState(false);
   const [port, setPort] = useState<number | null>(null);
@@ -108,6 +112,25 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
         <Row label="Connect on launch" hint="Presses Connect for you when the app opens.">
           <input type="checkbox" checked={autoConnect} onChange={(e) => setAutoConnect(e.target.checked)} className={checkbox} />
         </Row>
+        <Row label="Check for updates" hint="Asks GitHub when NetEvade opens, then once a day. GitHub sees your IP address, as it does when you visit it. Nothing is downloaded.">
+          <input type="checkbox" checked={checkUpdates} onChange={(e) => setCheckUpdates(e.target.checked)} className={checkbox} />
+        </Row>
+        {checkUpdates && (
+          <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+            <p role="status" className={cn(!update && "text-muted-foreground")}>
+              {update ? `NetEvade ${update} is out.` : updateError ? `${updateError} It tries again within the hour.` : update === "" ? "You have the latest version." : "Checking…"}
+            </p>
+            {update && (
+              <button
+                type="button"
+                onClick={() => invoke("open_releases").catch((e) => setError(String(e)))}
+                className={`${control} h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent`}
+              >
+                Open download page
+              </button>
+            )}
+          </div>
+        )}
       </Group>
 
       <Group title="Connection">

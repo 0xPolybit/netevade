@@ -6,6 +6,7 @@ mod proxy;
 mod sysproxy;
 mod tray;
 mod udp;
+mod update;
 mod watch;
 
 use std::sync::Mutex;
@@ -157,7 +158,9 @@ pub fn run() {
             glow::pulse,
             monitor::traffic,
             tray::tray_state,
-            tray::notify
+            tray::notify,
+            update::check_update,
+            update::open_releases
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

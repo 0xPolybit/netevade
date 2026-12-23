@@ -1,6 +1,6 @@
 [package]
 name = "netevade"
-version = "0.1.2"
+version = "0.1.3"
 description = "Local SNI-filter bypass with gaming and streaming support"
 authors = ["Swastik Biswas"]
 edition = "2024"
