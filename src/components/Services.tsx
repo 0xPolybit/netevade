@@ -1,7 +1,9 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BrickWall, CircleCheck, CircleX, Globe, LoaderCircle, Lock, X } from "lucide-react";
+import { Check, CheckCircle, Circle, CircleNotch, Copy, GlobeSimple, Lock, Plus, Wall, X, XCircle } from "@phosphor-icons/react";
 import { cn, focusRing } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Info } from "@/components/ui/info";
 
 export type Verdict = "works" | "name" | "dns" | "address" | "failed" | "shape" | "blocked" | "silent";
 export type Results = Record<string, Verdict | "checking">;
@@ -37,18 +39,18 @@ export const DECOYS: Record<string, string> = {
 };
 
 export const STATUS = {
-  checking: { icon: LoaderCircle, label: "Checking…", color: "text-info-text" },
-  works: { icon: CircleCheck, label: "Works", color: "text-success-text" },
+  checking: { icon: CircleNotch, label: "Checking…", color: "text-info-text" },
+  works: { icon: CheckCircle, label: "Works", color: "text-success-text" },
   name: { icon: Lock, label: "Blocked by name", color: "text-warning-text" },
-  dns: { icon: Globe, label: "DNS problem", color: "text-warning-text" },
-  address: { icon: BrickWall, label: "Blocked by address", color: "text-destructive-text" },
-  failed: { icon: CircleX, label: "Couldn't reach", color: "text-destructive-text" },
+  dns: { icon: GlobeSimple, label: "DNS problem", color: "text-warning-text" },
+  address: { icon: Wall, label: "Blocked by address", color: "text-destructive-text" },
+  failed: { icon: XCircle, label: "Couldn't reach", color: "text-destructive-text" },
   shape: { icon: Lock, label: "Blocked by type", color: "text-warning-text" },
-  blocked: { icon: BrickWall, label: "Blocked", color: "text-destructive-text" },
-  silent: { icon: CircleX, label: "No answer", color: "text-destructive-text" },
+  blocked: { icon: Wall, label: "Blocked", color: "text-destructive-text" },
+  silent: { icon: XCircle, label: "No answer", color: "text-destructive-text" },
 };
 
-const button = `h-9 rounded-lg px-4 text-sm transition-colors disabled:pointer-events-none disabled:opacity-60 ${focusRing}`;
+type Hints = Partial<Record<Verdict, string>>;
 
 export function check(host: string, setChecks: Props["setChecks"]) {
   setChecks((c) => ({ ...c, [host]: "checking" }));
@@ -61,14 +63,52 @@ export function check(host: string, setChecks: Props["setChecks"]) {
   );
 }
 
-function Status({ state }: { state?: Verdict | "checking" }) {
-  if (!state) return <span className="text-sm text-muted-foreground">Not checked</span>;
-  const status = STATUS[state];
+function Row({ name, state, remove }: { name: string; state?: Verdict | "checking"; remove?: () => void }) {
+  const status = state && STATUS[state];
+  const Icon = status?.icon ?? Circle;
   return (
-    <span className={cn("flex shrink-0 items-center gap-1.5 text-sm", status.color)}>
-      <status.icon className={cn("size-4", state === "checking" && "animate-spin motion-reduce:animate-none")} aria-hidden />
-      {status.label}
-    </span>
+    <li className="flex h-10 min-w-0 items-center gap-2.5 rounded-lg pr-1 pl-3 text-[13px]">
+      <Icon
+        className={cn("size-4 shrink-0", status?.color ?? "text-control", state === "checking" && "animate-spin motion-reduce:animate-none")}
+        weight={state && state !== "checking" ? "fill" : "regular"}
+        aria-hidden
+      />
+      <span className="min-w-0 flex-1 truncate" title={name}>
+        {name}
+      </span>
+      <span className={cn("shrink-0 pr-2 text-xs", !status ? "sr-only" : state === "works" || state === "checking" ? "text-muted-foreground" : status.color)}>
+        {status?.label ?? "Not checked"}
+      </span>
+      {remove && (
+        <button
+          type="button"
+          aria-label={`Remove ${name}`}
+          onClick={remove}
+          className={cn(
+            "grid size-8 shrink-0 cursor-default place-items-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-secondary hover:text-foreground",
+            focusRing,
+          )}
+        >
+          <X className="size-3.5" aria-hidden />
+        </button>
+      )}
+    </li>
+  );
+}
+
+/** Says what each kind of problem means once, however many rows have it. */
+function Problems({ states, hints }: { states: Results[string][]; hints: Hints }) {
+  const found = (Object.keys(hints) as Verdict[]).filter((verdict) => states.includes(verdict));
+  if (!found.length) return null;
+  return (
+    <dl className="mt-1 grid gap-1.5 border-t px-3 pt-3 pb-2.5 text-xs">
+      {found.map((verdict) => (
+        <div key={verdict}>
+          <dt className={cn("inline font-semibold", STATUS[verdict].color)}>{STATUS[verdict].label}:</dt>{" "}
+          <dd className="inline text-muted-foreground">{hints[verdict]}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -98,14 +138,14 @@ export function Services({ sites, setSites, checks, setChecks, secureDns, report
   const busy = Object.values(checks).includes("checking");
   const hosts = [...sites, ...Object.keys(SERVICES)];
 
-  const hints: Partial<Record<Verdict, string>> = {
+  const hints: Hints = {
     name: "NetEvade gets past this when connected.",
     dns: secureDns ? "Secure DNS takes care of this when connected." : "Turn on Secure DNS in Settings.",
     address: "NetEvade can't get past this. A VPN may help.",
     failed: "The site may be down, or you're offline.",
   };
 
-  const udpHints: Partial<Record<Verdict, string>> = {
+  const udpHints: Hints = {
     failed: "Couldn't get Discord's list of voice servers.",
     shape: Object.keys(DECOYS).some((key) => checks[key] === "works")
       ? "This network drops Discord calls, but a test got one past it. NetEvade can't do that for real calls yet. Copy report has the details."
@@ -156,15 +196,23 @@ export function Services({ sites, setSites, checks, setChecks, secureDns, report
     }
   }
 
+  const card = "mt-2 rounded-xl bg-card p-1";
+  const list = "grid min-[800px]:grid-cols-2 min-[800px]:gap-x-1";
+
   return (
-    <div className="w-full max-w-xl">
-      <div className="flex items-center gap-2">
-        <h1 className="mr-auto text-xl font-semibold tracking-tight">Services</h1>
-        <button type="button" disabled={busy} onClick={copy} className={cn(button, "border bg-card hover:bg-muted")}>
+    <div className="w-full max-w-2xl py-4">
+      <div className="flex h-8 items-center gap-1.5">
+        <h1 className="text-xl font-semibold tracking-tight">Services</h1>
+        <Info label="How checks work">
+          <p>Each site is tried from your network. If that fails, its name is also looked up with Cloudflare, or Google.</p>
+          <p className="mt-2">Check all also sends a few small packets to Discord, Google, Cloudflare and two Minecraft servers.</p>
+        </Info>
+        <Button variant="ghost" disabled={busy} onClick={copy} className="ml-auto">
+          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
           Copy report
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           disabled={busy}
           onClick={() => {
             setError("");
@@ -172,83 +220,57 @@ export function Services({ sites, setSites, checks, setChecks, secureDns, report
             hosts.forEach(run);
             runUdp();
           }}
-          className={cn(button, "bg-primary text-primary-foreground hover:bg-primary/90")}
         >
           {busy ? "Checking…" : "Check all"}
-        </button>
+        </Button>
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Sites you add are saved. A check connects to each site from your network. If that fails, its name is also looked up with Cloudflare, or Google.
+      <p role="status" className={cn("text-xs text-muted-foreground", copied && "mt-2")}>
+        {copied && "Copied: check results, settings and the activity log, including any sites you added."}
       </p>
+      {error && (
+        <p role="alert" className="mt-2 text-[13px] text-destructive-text">
+          {error}
+        </p>
+      )}
 
-      <form onSubmit={submit} className="mt-4 flex gap-2">
+      <form onSubmit={submit} className="mt-4 flex h-10 items-center gap-2.5 rounded-xl bg-card pr-1 pl-4 outline-ring focus-within:outline-2">
+        <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <input
           value={site}
           onChange={(e) => setSite(e.target.value)}
           aria-label="Site to check"
           placeholder="Add a site, like example.com"
-          className={cn("h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-3 text-sm select-text", focusRing)}
+          className="h-full min-w-0 flex-1 text-[13px] outline-none select-text placeholder:text-muted-foreground"
         />
-        <button type="submit" disabled={!site.trim()} className={cn(button, "border bg-card hover:bg-muted")}>
-          Add
-        </button>
+        {site.trim() && <Button type="submit">Add</Button>}
       </form>
-      <p role="status" className={cn("text-sm text-muted-foreground", copied && "mt-2")}>
-        {copied && "Copied: check results, settings and the activity log, including any sites you added."}
-      </p>
-      {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive-text">
-          {error}
-        </p>
-      )}
 
-      <ul aria-live="polite" className="mt-4 divide-y rounded-xl border bg-card">
-        {hosts.map((host) => {
-          const state = checks[host];
-          const hint = state && state !== "checking" && hints[state];
-          return (
-            <li key={host} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
-              <span className="min-w-0">
-                <span className="block truncate text-sm">{SERVICES[host] ?? host}</span>
-                {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
-              </span>
-              <span className="flex shrink-0 items-center gap-3">
-                <Status state={state} />
-                {!(host in SERVICES) && (
-                  <button
-                    type="button"
-                    aria-label={`Remove ${host}`}
-                    onClick={() => setSites((s) => s.filter((h) => h !== host))}
-                    className={cn("grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted", focusRing)}
-                  >
-                    <X className="size-4" aria-hidden />
-                  </button>
-                )}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
+      <div className={card}>
+        <ul aria-label="Sites" aria-live="polite" className={list}>
+          {hosts.map((host) => (
+            <Row
+              key={host}
+              name={SERVICES[host] ?? host}
+              state={checks[host]}
+              remove={host in SERVICES ? undefined : () => setSites((s) => s.filter((h) => h !== host))}
+            />
+          ))}
+        </ul>
+        <Problems states={hosts.map((host) => checks[host])} hints={hints} />
+      </div>
 
-      <h2 className="mt-6 text-sm font-semibold">Games and voice</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Tested only: this traffic doesn't go through NetEvade. Check all sends a few small packets to Discord, Google, Cloudflare and two Minecraft servers.
-      </p>
-      <ul aria-live="polite" className="mt-2 divide-y rounded-xl border bg-card">
-        {Object.entries(UDP).map(([key, name]) => {
-          const state = checks[key];
-          const hint = state && state !== "checking" && udpHints[state];
-          return (
-            <li key={key} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5">
-              <span className="min-w-0">
-                <span className="block text-sm">{name}</span>
-                {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
-              </span>
-              <Status state={state} />
-            </li>
-          );
-        })}
-      </ul>
+      <div className="mt-6 flex items-center gap-1.5">
+        <h2 className="text-[13px] font-semibold">Games and voice</h2>
+        <Info label="About games and voice">Tested only. This traffic doesn't go through NetEvade yet.</Info>
+      </div>
+      <div className={card}>
+        <ul aria-label="Games and voice" aria-live="polite" className={list}>
+          {Object.entries(UDP).map(([key, name]) => (
+            <Row key={key} name={name} state={checks[key]} />
+          ))}
+        </ul>
+        <Problems states={Object.keys(UDP).map((key) => checks[key])} hints={udpHints} />
+      </div>
     </div>
   );
 }

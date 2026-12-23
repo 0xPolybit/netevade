@@ -6,23 +6,24 @@
 :root {
   --radius: 0.875rem;
 
-  --background: oklch(0.99 0.003 270);
-  --foreground: oklch(0.2 0.02 270);
-  --card: oklch(1 0 0);
-  --card-foreground: var(--foreground);
-  --popover: oklch(1 0 0);
-  --popover-foreground: var(--foreground);
+  /* Neutrals carry no tint. The frame holds the sidebar; the page sits on it. */
+  --frame: #f3f3f3;
+  --selected: #e4e4e4;
+  --background: #ffffff;
+  --foreground: #171717;
+  --card: #f7f7f7;
+  --popover: #ffffff;
 
   --primary: #3d5afe; /* white text 5.1:1 */
+  --primary-hover: #3350f0;
   --primary-foreground: #ffffff;
   --primary-strong: #3046d9; /* cobalt text/links on light bg, 7.0:1 */
 
-  --secondary: oklch(0.965 0.006 270);
+  --secondary: #ebebeb;
+  --secondary-hover: #e1e1e1;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.965 0.006 270);
-  --muted-foreground: oklch(0.5 0.02 270);
-  --accent: #eef1ff;
-  --accent-foreground: #3046d9;
+  --muted-foreground: #636363;
+  --control: #c4c4c4; /* switches that are off, the resting wire */
 
   /* Status: solid fill, text on solid, soft tint, text on page/soft */
   --success: #15803d;
@@ -51,29 +52,28 @@
   --download: #3d5afe;
   --upload: #db2777;
 
-  --border: oklch(0.92 0.008 270);
-  --input: oklch(0.92 0.008 270);
+  --border: #e8e8e8;
   --ring: #3d5afe;
 }
 
 .dark {
-  --background: oklch(0.17 0.012 270);
-  --foreground: oklch(0.97 0.005 270);
-  --card: oklch(0.21 0.014 270);
-  --card-foreground: var(--foreground);
-  --popover: oklch(0.21 0.014 270);
-  --popover-foreground: var(--foreground);
+  --frame: #0a0a0a;
+  --selected: #262626;
+  --background: #141414;
+  --foreground: #f5f5f5;
+  --card: #1c1c1c;
+  --popover: #1f1f1f;
 
   --primary: #3d5afe;
+  --primary-hover: #4d68ff;
   --primary-foreground: #ffffff;
   --primary-strong: #8fa3ff; /* cobalt text on dark bg */
 
-  --secondary: oklch(0.26 0.014 270);
+  --secondary: #2b2b2b;
+  --secondary-hover: #363636;
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.26 0.014 270);
-  --muted-foreground: oklch(0.72 0.015 270);
-  --accent: #1a1f3a;
-  --accent-foreground: #8fa3ff;
+  --muted-foreground: #a3a3a3;
+  --control: #525252;
 
   --success: #22c55e;
   --success-foreground: #0b1a10;
@@ -94,8 +94,7 @@
 
   --fast-text: #facc15;
 
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
+  --border: #2b2b2b;
   --ring: #5b78ff;
 }
 
@@ -108,21 +107,21 @@
   --radius-xl: calc(var(--radius) + 4px);
   --radius-2xl: calc(var(--radius) + 10px);
 
+  --color-frame: var(--frame);
+  --color-selected: var(--selected);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-strong: var(--primary-strong);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-control: var(--control);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-success-soft: var(--success-soft);
@@ -145,7 +144,6 @@
   --color-download: var(--download);
   --color-upload: var(--upload);
   --color-border: var(--border);
-  --color-input: var(--input);
   --color-ring: var(--ring);
 }
 
@@ -156,14 +154,65 @@
   }
   html {
     scrollbar-width: thin;
-    scrollbar-color: var(--muted-foreground) transparent;
+    scrollbar-color: var(--control) transparent;
     color-scheme: light;
   }
   html.dark {
     color-scheme: dark;
   }
   body {
-    @apply bg-background text-foreground font-sans font-medium antialiased;
+    @apply bg-frame text-foreground font-sans font-medium antialiased;
+  }
+}
+
+@layer components {
+  .popup {
+    @apply rounded-lg bg-popover shadow-lg shadow-black/10 ring-1 ring-border outline-none dark:shadow-black/40;
+    transform-origin: var(--transform-origin);
+    transition: opacity 120ms ease-out, scale 120ms ease-out;
+  }
+  .popup[data-starting-style],
+  .popup[data-ending-style] {
+    opacity: 0;
+    scale: 0.98;
+  }
+
+  /* The connect button is the one raised surface: lit rim, edge darkening downwards, faint shadow. */
+  .power {
+    --face: linear-gradient(#ffffff, #fbfbfb);
+    --edge: linear-gradient(#e6e6e6 40%, #d2d2d2);
+    --rim: #ffffff;
+    cursor: default;
+    color: var(--muted-foreground);
+    border: 1px solid transparent;
+    background: var(--face) padding-box, var(--edge) border-box;
+    box-shadow: inset 0 1px 0 var(--rim), 0 1px 1px rgb(0 0 0 / 0.04), 0 4px 10px -4px rgb(0 0 0 / 0.1);
+    transition: color 150ms, scale 150ms ease-out;
+  }
+  .dark .power {
+    --face: linear-gradient(#2a2a2a, #222222);
+    --edge: linear-gradient(#383838 40%, #2a2a2a);
+    --rim: rgb(255 255 255 / 0.07);
+  }
+  .power:hover {
+    color: var(--foreground);
+  }
+  .power.power-on {
+    --face: linear-gradient(#4a65ff, #3d5afe);
+    --edge: linear-gradient(#3d5afe 40%, #3046d9);
+    --rim: rgb(255 255 255 / 0.25);
+    color: var(--primary-foreground);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .power:active {
+    scale: 0.97;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup {
+    transition: opacity 120ms;
+    scale: none !important;
   }
 }
 

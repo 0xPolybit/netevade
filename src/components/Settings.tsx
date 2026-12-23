@@ -1,7 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { CaretRight } from "@phosphor-icons/react";
 import { cn, focusRing } from "@/lib/utils";
 import { savedTheme, setTheme, type Theme } from "@/lib/theme";
+import { Button } from "@/components/ui/button";
+import { Info } from "@/components/ui/info";
+import { Select } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { version } from "../../package.json";
 
 type Props = {
@@ -24,41 +29,59 @@ type Props = {
 /** Index 0 is Automatic; the rest match METHODS in proxy.rs. */
 export const METHODS = ["Automatic", "Split TLS records", "Split packets", "Out of order"];
 
-const control = `shrink-0 ${focusRing}`;
-const select = `${control} h-9 rounded-lg border border-input bg-card px-3 text-sm`;
-const checkbox = `${control} size-5 accent-primary`;
+const THEMES = { system: "Follow Windows", light: "Light", dark: "Dark" };
+const MODES = { reliable: "Reliable", fast: "Fast" };
+
+const row = "flex min-h-11 items-center gap-4 px-4 py-1.5 text-[13px]";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-6">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <div className="mt-2 divide-y rounded-xl border bg-card">{children}</div>
+      <h2 className="text-[13px] font-semibold">{title}</h2>
+      <div className="mt-2 rounded-xl bg-card py-1">{children}</div>
     </section>
   );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** `more` is for what doesn't fit in a few words. The control takes its name from the label. */
+function Row({ label, more, children }: { label: string; more?: string; children: (labelId: string) => ReactNode }) {
+  const id = useId();
   return (
-    <label className="flex items-center justify-between gap-4 px-4 py-3">
-      <span>
-        <span className="block text-sm">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>}
-      </span>
-      {children}
-    </label>
+    <div className={row}>
+      <div className="mr-auto flex items-center gap-1">
+        <span id={id}>{label}</span>
+        {more && <Info label={`About ${label}`}>{more}</Info>}
+      </div>
+      {children(id)}
+    </div>
   );
 }
 
 function Fixed({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex justify-between gap-4 px-4 py-3 text-sm">
+    <div className={cn(row, "justify-between")}>
       <dt className="shrink-0">{label}</dt>
-      <dd className="select-text text-right text-muted-foreground">{value}</dd>
+      <dd className="text-right text-muted-foreground select-text">{value}</dd>
     </div>
   );
 }
 
-export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, checkUpdates, setCheckUpdates, update, updateError, log, on }: Props) {
+export function Settings({
+  fast,
+  setFast,
+  secureDns,
+  setSecureDns,
+  method,
+  setMethod,
+  autoConnect,
+  setAutoConnect,
+  checkUpdates,
+  setCheckUpdates,
+  update,
+  updateError,
+  log,
+  on,
+}: Props) {
   const [theme, setThemeState] = useState<Theme>(savedTheme);
   const [autostart, setAutostart] = useState(false);
   const [port, setPort] = useState<number | null>(null);
@@ -82,99 +105,92 @@ export function Settings({ fast, setFast, secureDns, setSecureDns, method, setMe
   }
 
   return (
-    <div className="w-full max-w-xl">
-      <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
+    <div className="w-full max-w-2xl py-4">
+      <h1 className="text-xl leading-8 font-semibold tracking-tight">Settings</h1>
       {error && (
-        <p role="alert" className="mt-2 text-sm text-destructive-text">
+        <p role="alert" className="mt-2 text-[13px] text-destructive-text">
           {error}
         </p>
       )}
 
       <Group title="General">
         <Row label="Theme">
-          <select
-            value={theme}
-            onChange={(e) => {
-              const next = e.target.value as Theme;
-              setThemeState(next);
-              setTheme(next);
-            }}
-            className={select}
-          >
-            <option value="system">Follow Windows</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-          </select>
+          {(id) => (
+            <Select
+              aria-labelledby={id}
+              value={theme}
+              onChange={(next: Theme) => {
+                setThemeState(next);
+                setTheme(next);
+              }}
+              options={THEMES}
+            />
+          )}
         </Row>
-        <Row label="Start with Windows" hint="Starts NetEvade in the tray when you sign in.">
-          <input type="checkbox" checked={autostart} onChange={(e) => changeAutostart(e.target.checked)} className={checkbox} />
+        <Row label="Start with Windows" more="Starts NetEvade in the tray when you sign in.">
+          {(id) => <Switch aria-labelledby={id} checked={autostart} onCheckedChange={changeAutostart} />}
         </Row>
-        <Row label="Connect on launch" hint="Presses Connect for you when the app opens.">
-          <input type="checkbox" checked={autoConnect} onChange={(e) => setAutoConnect(e.target.checked)} className={checkbox} />
-        </Row>
-        <Row label="Check for updates" hint="Asks GitHub when NetEvade opens, then once a day. GitHub sees your IP address, as it does when you visit it. Nothing is downloaded.">
-          <input type="checkbox" checked={checkUpdates} onChange={(e) => setCheckUpdates(e.target.checked)} className={checkbox} />
+        <Row label="Connect on launch">{(id) => <Switch aria-labelledby={id} checked={autoConnect} onCheckedChange={setAutoConnect} />}</Row>
+        <Row
+          label="Check GitHub for updates"
+          more="Asks GitHub when NetEvade opens, then once a day. GitHub sees your IP address, as it does when you visit it. Nothing is downloaded."
+        >
+          {(id) => <Switch aria-labelledby={id} checked={checkUpdates} onCheckedChange={setCheckUpdates} />}
         </Row>
         {checkUpdates && (
-          <div className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+          <div className={cn(row, "justify-between")}>
             <p role="status" className={cn(!update && "text-muted-foreground")}>
-              {update ? `NetEvade ${update} is out.` : updateError ? `${updateError} It tries again within the hour.` : update === "" ? "You have the latest version." : "Checking…"}
+              {update
+                ? `NetEvade ${update} is out`
+                : updateError
+                  ? `${updateError} It tries again within the hour.`
+                  : update === ""
+                    ? "You have the latest version"
+                    : "Checking…"}
             </p>
-            {update && (
-              <button
-                type="button"
-                onClick={() => invoke("open_releases").catch((e) => setError(String(e)))}
-                className={`${control} h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent`}
-              >
-                Open download page
-              </button>
-            )}
+            {update && <Button onClick={() => invoke("open_releases").catch((e) => setError(String(e)))}>Open download page</Button>}
           </div>
         )}
       </Group>
 
       <Group title="Connection">
-        <Row label="Mode" hint="Applies to new connections.">
-          <select value={fast ? "fast" : "reliable"} onChange={(e) => setFast(e.target.value === "fast")} className={select}>
-            <option value="reliable">Reliable</option>
-            <option value="fast">Fast</option>
-          </select>
+        <Row
+          label="Mode"
+          more="Reliable pauses briefly as each connection opens, which gets past more filters. Fast skips the pauses. Download speed is the same. Applies to new connections."
+        >
+          {(id) => <Select aria-labelledby={id} value={fast ? "fast" : "reliable"} onChange={(next: keyof typeof MODES) => setFast(next === "fast")} options={MODES} />}
         </Row>
-        <Row label="Method" hint="Automatic tries each on a site until one gets through, and remembers it until you quit or change networks.">
-          <select value={method} onChange={(e) => setMethod(e.target.value)} className={select}>
-            {METHODS.map((name, index) => (
-              <option key={name} value={index}>
-                {name}
-              </option>
-            ))}
-          </select>
+        <Row label="Method" more="Automatic tries each on a site until one gets through, and remembers it until you quit or change networks.">
+          {(id) => <Select aria-labelledby={id} value={method} onChange={setMethod} options={Object.fromEntries(METHODS.map((name, index) => [String(index), name]))} />}
         </Row>
         <Row
           label="Secure DNS"
-          hint="For networks that give out wrong addresses. Names of sites you visit are sent, encrypted, to Cloudflare (Google if Cloudflare can't be reached) instead of your network's DNS."
+          more="For networks that give out wrong addresses. Names of sites you visit are sent, encrypted, to Cloudflare (Google if Cloudflare can't be reached) instead of your network's DNS."
         >
-          <input type="checkbox" checked={secureDns} onChange={(e) => setSecureDns(e.target.checked)} className={checkbox} />
+          {(id) => <Switch aria-labelledby={id} checked={secureDns} onCheckedChange={setSecureDns} />}
         </Row>
       </Group>
 
-      <Group title="Fixed (can't be changed)">
-        <dl className="divide-y">
+      <Group title="About">
+        <dl>
+          <Fixed label="Version" value={version} />
           <Fixed label="Local proxy" value={port ? `127.0.0.1:${port}` : "Starts when you connect"} />
           <Fixed label="Covers" value="HTTPS in apps that use the Windows proxy" />
           <Fixed label="Not covered" value="Steam downloads and sign-in, games and voice chat" />
           <Fixed label="Secure DNS provider" value="Cloudflare (1.1.1.1), then Google (8.8.8.8)" />
           <Fixed label="Administrator rights" value="Not needed" />
           <Fixed label="Telemetry" value="None" />
-          <Fixed label="Version" value={version} />
         </dl>
       </Group>
 
-      <details className="mt-6">
-        <summary className={`${focusRing} cursor-pointer rounded-lg text-sm font-semibold`}>Activity log</summary>
-        <p className="mt-2 text-xs text-muted-foreground">Newest first. Cleared when you quit.</p>
-        <div className="mt-2 overflow-hidden rounded-xl border bg-card">
-          <pre className="max-h-64 overflow-auto p-4 font-mono text-[13px] whitespace-pre-wrap select-text">{log.join("\n") || "Nothing yet."}</pre>
-        </div>
+      <details className="group mt-2 rounded-xl bg-card">
+        <summary className={cn(row, "cursor-default list-none justify-between rounded-xl", focusRing)}>
+          Activity log
+          <CaretRight className="size-3.5 text-muted-foreground transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
+        </summary>
+        <pre className="max-h-64 overflow-auto px-4 pb-3 font-sans text-xs leading-5 whitespace-pre-wrap text-muted-foreground tabular-nums select-text">
+          {log.join("\n") || "Nothing yet. Cleared when you quit."}
+        </pre>
       </details>
     </div>
   );

@@ -2,7 +2,7 @@
 
 The visual design system for NetEvade. Tokens live in [`src/index.css`](src/index.css); this file explains them and sets the rules.
 
-**Look:** minimalist, rounded, professional. A calm utility that people leave running in the tray. It should feel trustworthy and quiet, with one confident accent colour: cobalt.
+**Look:** minimalist, rounded, professional. A calm utility that people leave running in the tray. It should feel trustworthy and quiet: neutral greys, flat surfaces, few words, and one confident accent colour, cobalt.
 
 ---
 
@@ -42,11 +42,17 @@ Use tokens only (`bg-primary`, `text-success-text`, `bg-destructive-soft`, …).
 | `primary` | `#3D5AFE` | `#3D5AFE` | Main action, the ON state, focus ring, selected tab. **One primary element per view.** |
 | `primary-foreground` | `#FFFFFF` | `#FFFFFF` | Text/icons on a `primary` fill (5.1:1). |
 | `primary-strong` | `#3046D9` | `#8FA3FF` | Cobalt **text** and links on the page background (7.0:1 / 6.8:1). |
-| `accent` / `accent-foreground` | `#EEF1FF` / `#3046D9` | `#1A1F3A` / `#8FA3FF` | Hover, selected rows, soft primary chips. |
-| `background` / `foreground` | cool off-white / near-black | cool near-black / off-white | Page. Neutrals carry a faint blue tint (hue 270) to sit with cobalt. |
-| `card`, `popover` | white | slightly raised dark | Surfaces. |
-| `muted` / `muted-foreground` | | | Secondary text, quiet fills. |
-| `border`, `input`, `ring` | | | Lines, fields, focus (`ring` is cobalt). |
+| `frame` | `#F3F3F3` | `#0A0A0A` | The window behind the sidebar and the page. |
+| `background` / `foreground` | `#FFFFFF` / `#171717` | `#141414` / `#F5F5F5` | The page, a rounded panel on the frame, and its text. |
+| `card` | `#F7F7F7` | `#1C1C1C` | Groups of rows and notices on the page. |
+| `popover` | `#FFFFFF` | `#1F1F1F` | Floating layers only. |
+| `secondary` / `secondary-hover` | `#EBEBEB` / `#E1E1E1` | `#2B2B2B` / `#363636` | Quiet buttons, selects, hover. |
+| `selected` | `#E4E4E4` | `#262626` | The current page in the sidebar: darker than the frame in light mode, lighter in dark. |
+| `muted-foreground` | `#636363` | `#A3A3A3` | Secondary text. |
+| `control` | `#C4C4C4` | `#525252` | Switches that are off, the resting wire, unchecked rings. |
+| `border`, `ring` | | | Rare dividers and graph lines; focus (`ring` is cobalt). |
+
+**Neutrals have no tint.** Don't mix cobalt into greys or backgrounds.
 
 ### Status (semantic) colours
 
@@ -80,18 +86,18 @@ Rules:
 
 ### Status in the UI
 
-Status always pairs colour **with an icon and a word**, never colour alone:
+Status always pairs colour **with an icon and a word**, never colour alone. In lists the word for "Works" is muted, so problems stand out. A site that hasn't been checked shows an empty ring, and only screen readers hear "Not checked":
 
-| State | Status colour | Icon (lucide) | Label |
+| State | Status colour | Icon (Phosphor, `fill`) | Label |
 |---|---|---|---|
-| Works | success | `CircleCheck` | "Works" |
+| Works | success | `CheckCircle` | "Works" |
 | SNI blocked, fixable | warning | `Lock` | "Blocked by name" |
-| IP blocked | danger | `BrickWall` | "Blocked by address" |
-| DNS poisoned | warning | `Globe` | "DNS problem" |
-| Couldn't reach, no answer | danger | `CircleX` | "Couldn't reach", "No answer" |
+| IP blocked | danger | `Wall` | "Blocked by address" |
+| DNS poisoned | warning | `GlobeSimple` | "DNS problem" |
+| Couldn't reach, no answer | danger | `XCircle` | "Couldn't reach", "No answer" |
 | Calls recognised and dropped (UDP) | warning | `Lock` | "Blocked by type" |
-| Game or voice server blocked (UDP) | danger | `BrickWall` | "Blocked" |
-| Checking | info | spinner | "Checking…" |
+| Game or voice server blocked (UDP) | danger | `Wall` | "Blocked" |
+| Checking | info | `CircleNotch`, spinning | "Checking…" |
 | Bypass on | primary | `Power` | "Connected" |
 | Bypass off | `muted-foreground` | `Power` | "Disconnected" |
 
@@ -101,29 +107,30 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 
 | Role | Size / line height | Weight | Tailwind |
 |---|---|---|---|
-| Display (status headline) | 28 / 34 | 700 | `text-[28px] leading-[34px] font-bold tracking-tight` |
+| Display (status headline) | 24 / 32 | 600 | `text-2xl font-semibold tracking-tight` |
 | Title | 20 / 28 | 600 | `text-xl font-semibold tracking-tight` |
-| Body | 14 / 20 | 500 | `text-sm font-medium` |
+| Body, rows, buttons | 13 / 20 | 500, buttons and headings 600 | `text-[13px]` |
 | Small / meta | 12 / 16 | 500 | `text-xs font-medium text-muted-foreground` |
 | Numbers (latency, counts) | any | 600 | add `tabular-nums` |
-| Code / flags (expert mode) | 13 / 20 | | `font-mono text-[13px]` (system mono) |
 
 - Sentence case everywhere. No ALL CAPS labels, no wide letter-spacing.
+- **Few words.** Labels stand on their own. Anything longer goes behind an `Info` button (a popover); what a problem means is said once, not on every row. Text the user must agree to, such as who gets site names, stays visible next to the button.
+- No mono, not even for addresses or the log.
 - Body weight is 500, not 400. Manrope's 400 looks thin on Windows.
 
 ## 4. Shape, spacing, elevation
 
-- **Radius:** `--radius: 14px`. Buttons and inputs `rounded-lg` (14px), cards `rounded-xl` (18px), dialogs and sheets `rounded-2xl` (24px), badges and toggles `rounded-full`.
+- **Radius:** `--radius: 14px`. Buttons, selects and sidebar rows `rounded-md` (10px), popovers `rounded-lg` (14px), the page and cards `rounded-xl` (18px), switches `rounded-full`.
 - **Spacing:** 4px grid. Common steps: 4, 8, 12, 16, 24, 32. Card padding 16–24. Gaps between sections 24–32.
-- **Elevation:** mostly flat. Separate surfaces with `border` and a slight background change. Shadows only on floating layers (popover, dialog, toast): one soft shadow, e.g. `shadow-lg shadow-black/5`.
-- **Density:** desktop utility. Rows 40–44px tall, hit targets ≥ 32px.
-- **Icons:** [lucide-react](https://lucide.dev), 16px inline, 20px in buttons, stroke 1.75–2.
+- **Elevation:** flat. Separate surfaces by fill, not by outline; no borders on buttons, cards or fields. Shadows only on floating layers (`.popup`) and the connect button (`.power`), the one raised surface.
+- **Density:** desktop utility. Sidebar rows and buttons 32px, list rows 40–44px, hit targets ≥ 28px.
+- **Icons:** [Phosphor](https://phosphoricons.com), 16px inline, 18px in the sidebar. `regular` by default, `fill` for the current page and for status.
 
 ## 5. Motion
 
 - Default: **150–200 ms, ease-out** for hover, press, open. Exits faster than entries.
 - Use CSS transitions for simple hover/fade. Use [motion](https://motion.dev) only for springs, layout or exit animations.
-- The main ON/OFF toggle may use a spring; nothing else should bounce.
+- **Connecting** fills the wire from this PC to the internet, left to right, in 0.5 s. Nothing bounces.
 - **Connect pulse:** pressing Connect fades `primary` in from the edges of every monitor and out again, once, over 1.2 s. It starts on the click. It is click-through and never takes focus. This is the one glow in the app.
 - Honour `prefers-reduced-motion`: drop movement, keep opacity.
 - No decorative looping animation in the main window. A status spinner while checking is fine.
@@ -132,11 +139,12 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 
 - Window: default 960×640, minimum 720×480.
 - Modelled on Cloudflare WARP: one calm screen with one job.
-- **Sidebar** (192px, left): Home, Services, Monitor, Settings, About.
-- **Home:** one large round connect/disconnect button, the Reliable/Fast switch under it, then a one-word status. No logo or app name (the title bar has both). Off = `card` with a muted icon, on = `primary`.
-- **Mode switch:** Reliable (left, `primary` blue, default) and Fast (right, `fast` yellow `#FACC15`). The track is solid on the selected side and fades toward the other (the one allowed gradient in the app). Fast has a `Zap` icon; the switch stays on the screen centre line. Yellow text on light backgrounds uses `fast-text` (`#854D0E`). `fast` is for this switch only; warnings stay `warning`.
-- **Monitor:** four figures, then a one-minute graph like Task Manager's. `download` (`#3D5AFE`) and `upload` (`#DB2777`) are for this data only; text beside them stays in text colours. Checked for colour blindness on both card colours.
-- Service status lives on the Services page. Expert settings live behind a disclosure in Settings.
+- **Sidebar** (176px, left, on the frame): Home, Services, Monitor, Settings. About is a group in Settings. The page is a rounded panel 8px from the window's edges; only its content scrolls.
+- **Home:** this PC, the connect button and the internet on one line. Dashed = off, solid cobalt = on, right half dashed amber = watched sites don't load. The one-word status and the Reliable/Fast switch sit under it. No logo or app name (the title bar has both).
+- **Notices** (`Notice`) stack at the bottom of Home: icon, what happened, what it means, actions on the right.
+- **Mode switch:** Reliable (left, `primary` blue, default) and Fast (right, `fast` yellow `#FACC15`). The track is solid on the selected side and fades toward the other (the one allowed gradient in the app). Fast has a `Lightning` icon; the switch stays on the screen centre line. Yellow text on light backgrounds uses `fast-text` (`#854D0E`). `fast` is for this switch only; warnings stay `warning`.
+- **Monitor:** four figures in one row, then a one-minute graph like Task Manager's that fills the rest of the window. `download` (`#3D5AFE`) and `upload` (`#DB2777`) are for this data only; text beside them stays in text colours. Checked for colour blindness on both card colours.
+- Service status lives on the Services page. Each setting is one line: label, `Info` if it needs one, control.
 - One primary (cobalt) button per view.
 
 ---
@@ -169,7 +177,7 @@ We mix libraries and pick **whatever fits the job best**. Code is copied into `s
 | Need | Use |
 |---|---|
 | Button, input, card, tabs, switch, badge, table | shadcn/ui |
-| Dialog, popover, dropdown menu, select, tooltip, slider | Base UI (or the existing shadcn/Radix version if it's already in the repo) |
+| Dialog, popover, select, switch, dropdown menu, tooltip, slider | Base UI, wrapped in `src/components/ui/`. The app's CSP blocks inline styles, so `main.tsx` turns off Base UI's |
 | Toast | Sonner |
 | Drawer / sheet | Vaul, or shadcn Sheet |
 | Command palette | cmdk |
@@ -179,7 +187,7 @@ We mix libraries and pick **whatever fits the job best**. Code is copied into `s
 | Live charts (latency over time) | Liveline; static charts: recharts. The Monitor graph is plain SVG, as Liveline can't fill the area under two lines |
 | Shared state | zustand |
 | Class names / variants | `cn()` (clsx + tailwind-merge); add cva when a component needs variants |
-| Icons | lucide-react |
+| Icons | @phosphor-icons/react |
 | Wizard / empty state flourish | Magic UI or Rare UI, restyled to our tokens |
 | Website hero effects | Aceternity UI / Magic UI |
 

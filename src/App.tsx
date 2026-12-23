@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Activity, House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
+import { ChartLine, CircleNotch, GearSix, Globe, House, Laptop, Lightning, Power, SquaresFour } from "@phosphor-icons/react";
 import { cn, focusRing } from "@/lib/utils";
 import { check, DECOYS, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
 import { Monitor } from "@/components/Monitor";
+import { Notice } from "@/components/Notice";
 import { METHODS, Settings as SettingsPage } from "@/components/Settings";
+import { Button } from "@/components/ui/button";
+import { Info } from "@/components/ui/info";
 import { version } from "../package.json";
 
 const PAGES = [
   { name: "Home", icon: House },
-  { name: "Services", icon: LayoutGrid },
-  { name: "Monitor", icon: Activity },
-  { name: "Settings", icon: Settings },
-  { name: "About", icon: Info, note: `NetEvade ${version}. Everything runs on your device.` },
+  { name: "Services", icon: SquaresFour },
+  { name: "Monitor", icon: ChartLine },
+  { name: "Settings", icon: GearSix },
 ];
 
 // Effects run twice in development; connect only once per launch.
@@ -32,11 +34,25 @@ let lastLook = 0;
 
 const LOGIN = "This network wants you to sign in first.";
 
-const outlined = `h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent ${focusRing}`;
-
 const loginPage = () => invoke<boolean>("login_page").catch(() => false);
 
 const notify = (message: string) => invoke("notify", { message }).catch(console.error);
+
+/** Half of the line from this PC to the internet. It fills from left to right on connecting. */
+function Wire({ on, broken, late }: { on: boolean; broken?: boolean; late?: boolean }) {
+  return (
+    <span className={cn("relative h-0.5 w-16 min-[860px]:w-24", broken ? "text-warning" : "text-control")}>
+      <span className="absolute inset-0 bg-[repeating-linear-gradient(90deg,currentColor_0_4px,transparent_4px_8px)]" />
+      <span
+        className={cn(
+          "absolute inset-0 origin-left bg-primary transition-transform duration-300 ease-out motion-reduce:transition-none",
+          on && !broken ? "scale-x-100" : "scale-x-0",
+          on && late && "delay-200",
+        )}
+      />
+    </span>
+  );
+}
 
 function App() {
   const [page, setPage] = useState(PAGES[0]);
@@ -230,7 +246,16 @@ function App() {
   function report() {
     const settings = [on ? "connected" : "disconnected", fast ? "fast" : "reliable", `method ${METHODS[Number(method)]}`, `Secure DNS ${secureDns ? "on" : "off"}`];
     const results = Object.entries(checks).map(([host, verdict]) => `${UDP[host] ?? DECOYS[host] ?? host}: ${STATUS[verdict].label}`);
-    return [`NetEvade ${version}, ${new Date().toLocaleString()}`, settings.join(", "), "", "Checks", ...(results.length ? results : ["None yet"]), "", "Activity, newest first", ...log].join("\n");
+    return [
+      `NetEvade ${version}, ${new Date().toLocaleString()}`,
+      settings.join(", "),
+      "",
+      "Checks",
+      ...(results.length ? results : ["None yet"]),
+      "",
+      "Activity, newest first",
+      ...log,
+    ].join("\n");
   }
 
   async function toggle() {
@@ -256,9 +281,11 @@ function App() {
     setBusy(false);
   }
 
+  const openReleases = () => invoke("open_releases").catch((e) => setError(String(e)));
+
   return (
     <div className="flex h-screen select-none">
-      <nav aria-label="Main" className="flex w-48 shrink-0 flex-col gap-1 border-r bg-card p-3">
+      <nav aria-label="Main" className="flex w-44 shrink-0 flex-col gap-0.5 p-2">
         {PAGES.map((p) => (
           <button
             key={p.name}
@@ -266,145 +293,154 @@ function App() {
             onClick={() => setPage(p)}
             aria-current={p === page ? "page" : undefined}
             className={cn(
-              "flex h-10 items-center gap-3 rounded-lg px-3 text-sm transition-colors",
+              "flex h-8 cursor-default items-center gap-2.5 rounded-md px-2.5 text-[13px] font-semibold transition-colors duration-150",
               focusRing,
-              p === page ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-muted",
+              p === page ? "bg-selected" : "text-muted-foreground hover:bg-selected/60 hover:text-foreground",
             )}
           >
-            <p.icon className="size-5" strokeWidth={1.75} aria-hidden />
+            <p.icon className="size-4.5" weight={p === page ? "fill" : "regular"} aria-hidden />
             {p.name}
           </button>
         ))}
       </nav>
 
       {/* The key makes each page open at the top, not where the last one was scrolled to. */}
-      <main key={page.name} className="flex flex-1 flex-col items-center overflow-auto p-8 [scrollbar-gutter:stable_both-edges]">
-        {page.name === "Home" ? (
-          <>
-            <div className="m-auto flex flex-col items-center">
-              <button
-                type="button"
-                onClick={toggle}
-                disabled={busy}
-                aria-label={on ? "Disconnect" : "Connect"}
-                className={cn(
-                  "grid size-32 place-items-center rounded-full border transition duration-200 motion-safe:active:scale-95 motion-reduce:transition-none",
-                  focusRing,
-                  on ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:bg-muted",
-                )}
-              >
-                {busy ? (
-                  <LoaderCircle className="size-12 animate-spin motion-reduce:animate-none" strokeWidth={1.75} aria-hidden />
-                ) : (
-                  <Power className="size-12" strokeWidth={1.75} aria-hidden />
-                )}
-              </button>
-              <div className="mt-8 grid w-72 grid-cols-[1fr_auto_1fr] items-center gap-3 text-sm">
-                <span className={cn("justify-self-end transition-colors duration-200", fast ? "text-muted-foreground" : "text-primary-strong")}>Reliable</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={fast}
-                  aria-label="Fast mode"
-                  onClick={() => setFast(!fast)}
-                  className={cn(
-                    "relative h-7 w-20 rounded-full after:absolute after:inset-x-0 after:-inset-y-[3px] border p-[3px] transition-colors duration-200 motion-reduce:transition-none",
-                    focusRing,
-                    fast ? "border-fast-text" : "border-primary",
-                  )}
-                >
-                  <span aria-hidden className={cn("absolute inset-0 rounded-full bg-linear-to-r from-primary from-40% to-primary/10 transition-opacity duration-300", fast && "opacity-0")} />
-                  <span aria-hidden className={cn("absolute inset-0 rounded-full bg-linear-to-l from-fast from-40% to-fast/10 transition-opacity duration-300", !fast && "opacity-0")} />
-                  <span
-                    className={cn(
-                      "relative block size-5 rounded-full transition-transform duration-200 motion-reduce:transition-none",
-                      fast ? "translate-x-13 bg-fast-foreground" : "bg-primary-foreground",
-                    )}
-                  />
-                </button>
-                <span className={cn("flex items-center gap-1 transition-colors duration-200", fast ? "text-fast-text" : "text-muted-foreground")}>
-                  Fast
-                  <Zap className="size-4" aria-hidden />
-                </span>
-              </div>
-              <p role="status" className="mt-6 text-[28px] leading-[34px] font-bold tracking-tight">
-                {busy ? (on ? "Disconnecting…" : "Connecting…") : on ? "Connected" : "Disconnected"}
-              </p>
-              {error && (
-                <p role="alert" className="mt-2 max-w-sm text-center text-sm text-destructive-text">
-                  {error}
-                </p>
-              )}
-              {login && (
-                <div role="alert" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
-                  <p>{LOGIN}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {on ? "Sign in with your browser. This message clears within 90 seconds." : "Sign in with your browser, then press Connect again."}
-                  </p>
-                  <button type="button" onClick={() => invoke("open_login_page").catch((e) => setError(String(e)))} className={cn("mt-3", outlined)}>
-                    Open sign-in page
+      <div className="my-2 mr-2 min-w-0 flex-1 rounded-xl bg-background py-2">
+        <main key={page.name} className="flex h-full flex-col items-center overflow-auto px-6 [scrollbar-gutter:stable_both-edges]">
+          {page.name === "Home" ? (
+            <>
+              <div className="flex flex-1 flex-col items-center justify-center py-6">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden className={cn("grid size-10 place-items-center rounded-lg bg-card transition-colors duration-300", !on && "text-muted-foreground")}>
+                    <Laptop className="size-5" />
+                  </span>
+                  <Wire on={on} />
+                  <button
+                    type="button"
+                    onClick={toggle}
+                    disabled={busy}
+                    aria-label={on ? "Disconnect" : "Connect"}
+                    className={cn("power grid size-32 place-items-center rounded-full", focusRing, on && "power-on")}
+                  >
+                    {busy ? <CircleNotch className="size-11 animate-spin motion-reduce:animate-none" aria-hidden /> : <Power className="size-11" aria-hidden />}
                   </button>
+                  <Wire on={on} broken={on && failing.length > 0} late />
+                  <span aria-hidden className={cn("grid size-10 place-items-center rounded-lg bg-card transition-colors duration-300", !on && "text-muted-foreground")}>
+                    <Globe className="size-5" />
+                  </span>
                 </div>
-              )}
-              {failing.length > 0 && !login && (
-                <p role="alert" className="mt-3 flex max-w-sm gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-text">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  Can't load {failing.map((h) => SERVICES[h] ?? h).join(", ")}. It may be blocked in a way NetEvade can't get past, or you may be offline.
+                <p role="status" className="mt-6 text-2xl font-semibold tracking-tight">
+                  {busy ? (on ? "Disconnecting…" : "Connecting…") : on ? "Connected" : "Disconnected"}
                 </p>
-              )}
-              {dnsDown && (
-                <p role="alert" className="mt-3 flex max-w-sm gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-text">
-                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                  Secure DNS can't be reached, so your network's DNS is being used.
-                </p>
-              )}
-              {update && update !== skipped && (
-                <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
-                  <p>NetEvade {update} is out. You have {version}.</p>
-                  <div className="mt-3 flex justify-center gap-2">
-                    <button type="button" onClick={() => invoke("open_releases").catch((e) => setError(String(e)))} className={outlined}>
-                      Open download page
-                    </button>
-                    <button type="button" onClick={skipUpdate} className={cn("h-9 rounded-lg px-4 text-muted-foreground hover:bg-muted", focusRing)}>
-                      Skip this version
-                    </button>
-                  </div>
+                <div className="mt-5 grid w-72 grid-cols-[1fr_auto_1fr] items-center gap-3 text-[13px] font-semibold">
+                  <span className={cn("justify-self-end transition-colors duration-200", fast ? "text-muted-foreground" : "text-primary-strong")}>Reliable</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={fast}
+                    aria-label="Fast mode"
+                    onClick={() => setFast(!fast)}
+                    className={cn("relative h-7 w-20 cursor-default rounded-full p-1 after:absolute after:inset-x-0 after:-inset-y-0.5", focusRing)}
+                  >
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute inset-0 rounded-full bg-linear-to-r from-primary from-40% to-primary/15 transition-opacity duration-300",
+                        fast && "opacity-0",
+                      )}
+                    />
+                    <span
+                      aria-hidden
+                      className={cn("absolute inset-0 rounded-full bg-linear-to-l from-fast from-40% to-fast/25 transition-opacity duration-300", !fast && "opacity-0")}
+                    />
+                    <span
+                      className={cn(
+                        "relative block size-5 rounded-full transition-[translate,background-color] duration-200 ease-out motion-reduce:transition-none",
+                        fast ? "translate-x-13 bg-fast-foreground" : "bg-primary-foreground",
+                      )}
+                    />
+                  </button>
+                  <span className={cn("flex items-center gap-1 transition-colors duration-200", fast ? "text-fast-text" : "text-muted-foreground")}>
+                    Fast
+                    <Lightning className="size-4" weight="fill" aria-hidden />
+                  </span>
                 </div>
-              )}
-              {on && !login && !secureDns && !declined && poisoned && (
-                <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
-                  <p>Your network gives a wrong address for {SERVICES[poisoned] ?? poisoned}. Secure DNS fixes that.</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Names of sites you visit would be sent, encrypted, to Cloudflare or Google.
+              </div>
+
+              <div className="flex w-full max-w-xl flex-col items-center gap-2 pb-3">
+                {error && <Notice tone="error" title={error} />}
+                {login && (
+                  <Notice
+                    tone="warning"
+                    title={LOGIN}
+                    actions={<Button onClick={() => invoke("open_login_page").catch((e) => setError(String(e)))}>Open sign-in page</Button>}
+                  >
+                    {on ? "This message clears within 90 seconds of signing in." : "Sign in with your browser, then press Connect again."}
+                  </Notice>
+                )}
+                {failing.length > 0 && !login && (
+                  <Notice tone="warning" title={`Can't load ${failing.map((h) => SERVICES[h] ?? h).join(", ")}`}>
+                    It may be blocked in a way NetEvade can't get past, or you may be offline.
+                  </Notice>
+                )}
+                {dnsDown && (
+                  <Notice tone="warning" title="Secure DNS can't be reached">
+                    Your network's DNS is being used instead.
+                  </Notice>
+                )}
+                {update && update !== skipped && (
+                  <Notice
+                    tone="info"
+                    title={`NetEvade ${update} is out`}
+                    actions={
+                      <>
+                        <Button variant="ghost" onClick={skipUpdate}>
+                          Skip this version
+                        </Button>
+                        <Button onClick={openReleases}>Open download page</Button>
+                      </>
+                    }
+                  >
+                    You have {version}.
+                  </Notice>
+                )}
+                {on && !login && !secureDns && !declined && poisoned && (
+                  <Notice
+                    tone="info"
+                    title={`Your network gives a wrong address for ${SERVICES[poisoned] ?? poisoned}`}
+                    actions={
+                      <>
+                        <Button variant="ghost" onClick={() => setDeclined(true)}>
+                          Not now
+                        </Button>
+                        <Button onClick={() => setSecureDns(true)}>Turn on Secure DNS</Button>
+                      </>
+                    }
+                  >
+                    Secure DNS fixes that. Names of sites you visit would be sent, encrypted, to Cloudflare or Google.
+                  </Notice>
+                )}
+                <Info text label="What's covered">
+                  <p>
+                    <span className="font-semibold text-foreground">Covered:</span> browsers, and apps that use the Windows proxy.
                   </p>
-                  <div className="mt-3 flex justify-center gap-2">
-                    <button type="button" onClick={() => setSecureDns(true)} className={outlined}>
-                      Turn on Secure DNS
-                    </button>
-                    <button type="button" onClick={() => setDeclined(true)} className={cn("h-9 rounded-lg px-4 text-muted-foreground hover:bg-muted", focusRing)}>
-                      Not now
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-            <p className="pt-6 text-center text-xs text-muted-foreground">
-              Covers browsers and apps that use the Windows proxy. Steam downloads, games and voice chat aren't covered yet.
-            </p>
-          </>
-        ) : page.name === "Services" ? (
-          <Services {...{ sites, setSites, checks, setChecks, secureDns, report }} />
-        ) : page.name === "Monitor" ? (
-          <Monitor on={on} />
-        ) : page.name === "Settings" ? (
-          <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, checkUpdates, setCheckUpdates, update, updateError, log, on }} />
-        ) : (
-          <div className="w-full max-w-xl">
-            <h1 className="text-xl font-semibold tracking-tight">{page.name}</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{page.note}</p>
-          </div>
-        )}
-      </main>
+                  <p className="mt-2">
+                    <span className="font-semibold text-foreground">Not yet:</span> Steam downloads and sign-in, games and voice chat.
+                  </p>
+                </Info>
+              </div>
+            </>
+          ) : page.name === "Services" ? (
+            <Services {...{ sites, setSites, checks, setChecks, secureDns, report }} />
+          ) : page.name === "Monitor" ? (
+            <Monitor on={on} />
+          ) : (
+            <SettingsPage
+              {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, checkUpdates, setCheckUpdates, update, updateError, log, on }}
+            />
+          )}
+        </main>
+      </div>
     </div>
   );
 }

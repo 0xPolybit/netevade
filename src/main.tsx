@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { CSPProvider } from "@base-ui/react/csp-provider";
 import "@fontsource-variable/manrope";
 import "./index.css";
 import App from "./App";
@@ -15,6 +16,9 @@ else initTheme();
 if (!glow)
   ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <React.StrictMode>
-      <App />
+      {/* The app's CSP blocks inline style elements. */}
+      <CSPProvider disableStyleElements>
+        <App />
+      </CSPProvider>
     </React.StrictMode>,
   );
