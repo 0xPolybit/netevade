@@ -64,6 +64,18 @@ async fn check_udp() -> Result<[(&'static str, &'static str); 3], String> {
         .map_err(|e| format!("Couldn't run the check: {e}"))
 }
 
+#[tauri::command]
+async fn login_page() -> bool {
+    tauri::async_runtime::spawn_blocking(check::login_page)
+        .await
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn open_login_page() -> Result<(), String> {
+    check::open_login_page().map_err(|e| format!("Couldn't open your browser: {e}"))
+}
+
 /// False when neither resolver answers. Successes are cached, so polling is cheap.
 #[tauri::command]
 async fn secure_dns_ok() -> bool {
@@ -135,6 +147,8 @@ pub fn run() {
             check_site,
             check_udp,
             failing_sites,
+            login_page,
+            open_login_page,
             secure_dns_ok,
             glow::pulse,
             tray::tray_state,

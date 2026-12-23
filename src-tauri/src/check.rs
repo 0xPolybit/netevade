@@ -96,6 +96,42 @@ pub fn site(host: &str) -> &'static str {
     }
 }
 
+/// What Windows itself loads to spot networks with a sign-in page. Its `/redirect`
+/// is made to be replaced by that page.
+const TEST_SITE: &str = "www.msftconnecttest.com";
+
+/// True if the network answers with a sign-in page instead of the site asked for.
+pub fn login_page() -> bool {
+    replaced((TEST_SITE, 80)).unwrap_or(false)
+}
+
+fn replaced(at: impl ToSocketAddrs) -> io::Result<bool> {
+    let addr = at.to_socket_addrs()?.find(SocketAddr::is_ipv4);
+    let addr = addr.ok_or_else(|| io::Error::other("no address"))?;
+    let mut tcp = TcpStream::connect_timeout(&addr, TIMEOUT)?;
+    tcp.set_read_timeout(Some(TIMEOUT))?;
+    // In one write: some servers answer the first packet and hang up.
+    let request = format!("GET /connecttest.txt HTTP/1.0\r\nHost: {TEST_SITE}\r\n\r\n");
+    tcp.write_all(request.as_bytes())?;
+    let mut page = Vec::new();
+    // Whatever arrived before a timeout or reset is still worth reading.
+    let _ = tcp.take(65_536).read_to_end(&mut page);
+    let page = String::from_utf8_lossy(&page);
+    // 511 means "sign in first". Other errors are more likely a broken network.
+    let answered = page
+        .split(' ')
+        .nth(1)
+        .is_some_and(|status| status.starts_with(['2', '3']) || status == "511");
+    Ok(page.starts_with("HTTP/") && answered && !page.contains("Microsoft Connect Test"))
+}
+
+pub fn open_login_page() -> io::Result<()> {
+    std::process::Command::new("explorer")
+        .arg(format!("http://{TEST_SITE}/redirect"))
+        .spawn()
+        .map(drop)
+}
+
 /// Which of `hosts` don't load through the running proxy.
 pub fn failing(port: u16, hosts: Vec<String>) -> Vec<String> {
     std::thread::scope(|scope| {
@@ -130,6 +166,36 @@ mod tests {
         // Nothing listens on port 1, so every real name fails and junk is skipped.
         let hosts = ["a.example", "not a site", "b.example"].map(String::from);
         assert_eq!(failing(1, hosts.to_vec()), ["a.example", "b.example"]);
+    }
+
+    #[test]
+    fn tells_a_sign_in_page_from_the_real_one() {
+        for (reply, expected) in [
+            ("HTTP/1.1 200 OK\r\n\r\nMicrosoft Connect Test", false),
+            (
+                "HTTP/1.1 302 Found\r\nLocation: http://login.example\r\n\r\n",
+                true,
+            ),
+            ("HTTP/1.1 200 OK\r\n\r\n<html>Welcome to campus Wi-Fi", true),
+            ("HTTP/1.1 511 Network Authentication Required\r\n\r\n", true),
+            ("HTTP/1.1 503 Service Unavailable\r\n\r\n", false),
+            ("", false),
+        ] {
+            let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = server.local_addr().unwrap();
+            std::thread::spawn(move || {
+                let mut client = server.accept().unwrap().0;
+                let _ = client.read(&mut [0; 512]);
+                client.write_all(reply.as_bytes()).unwrap();
+            });
+            assert_eq!(replaced(at).unwrap(), expected, "{reply:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the internet"]
+    fn an_open_network_has_no_sign_in_page() {
+        assert!(!replaced((TEST_SITE, 80)).unwrap());
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored --nocapture`

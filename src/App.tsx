@@ -23,6 +23,12 @@ const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
 // Matches the cap in check.rs.
 const WATCH_LIMIT = 20;
 
+const LOGIN = "This network wants you to sign in first.";
+
+const outlined = `h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent ${focusRing}`;
+
+const loginPage = () => invoke<boolean>("login_page").catch(() => false);
+
 const notify = (message: string) => invoke("notify", { message }).catch(console.error);
 
 function App() {
@@ -36,6 +42,8 @@ function App() {
   const [sites, setSites] = useState(savedSites);
   useEffect(() => localStorage.setItem("sites", JSON.stringify(sites)), [sites]);
   const [failing, setFailing] = useState<string[]>([]);
+  // The network shows a sign-in page instead of letting traffic through.
+  const [login, setLogin] = useState(false);
   // Counts moves to another network, to run the checks again.
   const [moves, setMoves] = useState(0);
   // In memory only, so the names of sites never reach the disk.
@@ -89,22 +97,27 @@ function App() {
 
   useEffect(() => {
     setFailing([]);
+    setLogin(false);
     if (!on) return;
     let live = true;
     const hosts = sites.length ? sites.slice(0, WATCH_LIMIT) : WATCHED;
     let failed = false;
     let last = "";
     const probe = () =>
-      invoke<string[]>("failing_sites", { hosts }).then((list) => {
+      invoke<string[]>("failing_sites", { hosts }).then(async (list) => {
+        const signIn = list.length === hosts.length && (await loginPage());
         if (!live) return;
         setFailing(list);
+        setLogin(signIn);
         // Only on a change, not on every round.
-        const result = list.length ? `Can't load ${list.join(", ")}` : `Loaded all ${hosts.length} watched sites`;
+        const result = signIn ? LOGIN : list.length ? `Can't load ${list.join(", ")}` : `Loaded all ${hosts.length} watched sites`;
         if (result !== last) record(result);
         last = result;
-        if (list.length && !failed) notify(`Can't load ${list.map((h) => SERVICES[h] ?? h).join(", ")}.`);
+        if (list.length && !failed) notify(signIn ? LOGIN : `Can't load ${list.map((h) => SERVICES[h] ?? h).join(", ")}.`);
         if (!list.length && failed) notify("Your sites load again.");
         failed = list.length > 0;
+        // A sign-in page answers for every site, which would look like DNS blocking.
+        if (!signIn) scan();
       }, console.error);
     probe();
     const timer = setInterval(probe, 90_000);
@@ -150,7 +163,6 @@ function App() {
     setDeclined(false);
     setMoves((n) => n + 1);
     scanned = false;
-    if (on) scan();
   }
 
   function scan() {
@@ -168,18 +180,22 @@ function App() {
   async function toggle() {
     setBusy(true);
     setError("");
+    setLogin(false);
     // Decoration only, so a failure must not stop the connect.
     if (!on) invoke("pulse").catch(console.error);
     try {
       await invoke(on ? "disconnect" : "connect");
       setOn(!on);
       record(on ? "Disconnected" : "Connected");
-      if (!on) scan();
     } catch (e) {
-      setError(String(e));
-      record(String(e));
+      const signIn = !on && (await loginPage());
+      const message = signIn ? LOGIN : String(e);
+      setLogin(signIn);
+      // The sign-in card says it instead.
+      if (!signIn) setError(message);
+      record(message);
       // Matters when it was started from the tray or at sign-in.
-      notify(String(e));
+      notify(message);
     }
     setBusy(false);
   }
@@ -263,7 +279,18 @@ function App() {
                   {error}
                 </p>
               )}
-              {failing.length > 0 && (
+              {login && (
+                <div role="alert" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
+                  <p>{LOGIN}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {on ? "Sign in with your browser. This message clears within 90 seconds." : "Sign in with your browser, then press Connect again."}
+                  </p>
+                  <button type="button" onClick={() => invoke("open_login_page").catch((e) => setError(String(e)))} className={cn("mt-3", outlined)}>
+                    Open sign-in page
+                  </button>
+                </div>
+              )}
+              {failing.length > 0 && !login && (
                 <p role="alert" className="mt-3 flex max-w-sm gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-text">
                   <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
                   Can't load {failing.map((h) => SERVICES[h] ?? h).join(", ")}. It may be blocked in a way NetEvade can't get past, or you may be offline.
@@ -275,14 +302,14 @@ function App() {
                   Secure DNS can't be reached, so your network's DNS is being used.
                 </p>
               )}
-              {on && !secureDns && !declined && poisoned && (
+              {on && !login && !secureDns && !declined && poisoned && (
                 <div role="status" className="mt-3 max-w-sm rounded-xl border bg-card p-4 text-center text-sm">
                   <p>Your network gives a wrong address for {SERVICES[poisoned] ?? poisoned}. Secure DNS fixes that.</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Names of sites you visit would be sent, encrypted, to Cloudflare or Google.
                   </p>
                   <div className="mt-3 flex justify-center gap-2">
-                    <button type="button" onClick={() => setSecureDns(true)} className={cn("h-9 rounded-lg border border-primary px-4 text-primary-strong hover:bg-accent", focusRing)}>
+                    <button type="button" onClick={() => setSecureDns(true)} className={outlined}>
                       Turn on Secure DNS
                     </button>
                     <button type="button" onClick={() => setDeclined(true)} className={cn("h-9 rounded-lg px-4 text-muted-foreground hover:bg-muted", focusRing)}>

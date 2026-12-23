@@ -10,7 +10,7 @@ Download the setup file from [Releases](https://github.com/0xPolybit/netevade/re
 
 ## How it works
 
-Connect points the Windows HTTPS proxy at a small proxy inside the app. It breaks up the first message of each connection so the site name is never in one piece, and if a site doesn't answer it tries another way. No admin rights, no driver, no remote server. Disconnect (or quitting or crashing the app) puts your old setting back. Closing the window keeps NetEvade running in the tray; quit from the tray menu. While connected it loads your saved sites every 90 seconds (YouTube, Discord and Steam if you have none) and warns you if one stops loading. It also tells you if another program takes over the Windows proxy, and checks again when you change networks.
+Connect points the Windows HTTPS proxy at a small proxy inside the app. It breaks up the first message of each connection so the site name is never in one piece, and if a site doesn't answer it tries another way. No admin rights, no driver, no remote server. Disconnect (or quitting or crashing the app) puts your old setting back. Closing the window keeps NetEvade running in the tray; quit from the tray menu. While connected it loads your saved sites every 90 seconds (YouTube, Discord and Steam if you have none) and warns you if one stops loading. It also tells you if another program takes over the Windows proxy, and checks again when you change networks. If the network has a sign-in page, it says so and opens it for you; to find out, it loads the same Microsoft test page Windows uses.
 
 Something not working? **Services > Check all**, then **Copy report**, gives you text to paste into an issue. It lists the sites you added, so look it over first.
 
