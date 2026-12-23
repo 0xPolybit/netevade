@@ -18,6 +18,8 @@ const PAGES = [
 let launched = false;
 // Look for DNS blocking once per launch.
 let scanned = false;
+// Watched while connected if the user hasn't saved any sites of their own.
+const WATCHED = ["www.youtube.com", "discord.com", "store.steampowered.com"];
 
 const focusRing = "outline-ring focus-visible:outline-2 focus-visible:outline-offset-2";
 
@@ -32,6 +34,7 @@ function App() {
   const [dnsDown, setDnsDown] = useState(false);
   const [sites, setSites] = useState(savedSites);
   useEffect(() => localStorage.setItem("sites", JSON.stringify(sites)), [sites]);
+  const [failing, setFailing] = useState<string[]>([]);
   const [declined, setDeclined] = useState(false);
   const poisoned = Object.keys(checks).find((host) => checks[host] === "dns");
 
@@ -68,6 +71,20 @@ function App() {
   }, [on, secureDns]);
 
   useEffect(() => {
+    setFailing([]);
+    if (!on) return;
+    let live = true;
+    const hosts = sites.length ? sites : WATCHED;
+    const probe = () => invoke<string[]>("failing_sites", { hosts }).then((list) => live && setFailing(list), console.error);
+    probe();
+    const timer = setInterval(probe, 90_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [on, sites, secureDns, method]);
+
+  useEffect(() => {
     if (launched) return;
     launched = true;
     if (autoConnect) invoke("set_options", { fast, secureDns, method: Number(method) }).then(toggle);
@@ -82,8 +99,9 @@ function App() {
   }, []);
 
   useEffect(() => {
-    invoke("tray_state", { state: busy ? "busy" : on ? "on" : "off" }).catch(console.error);
-  }, [on, busy]);
+    const state = busy ? "busy" : !on ? "off" : failing.length ? "problem" : "on";
+    invoke("tray_state", { state }).catch(console.error);
+  }, [on, busy, failing]);
 
   async function toggle() {
     setBusy(true);
@@ -179,6 +197,12 @@ function App() {
               {error && (
                 <p role="alert" className="mt-2 max-w-sm text-center text-sm text-destructive-text">
                   {error}
+                </p>
+              )}
+              {failing.length > 0 && (
+                <p role="alert" className="mt-3 flex max-w-sm gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning-text">
+                  <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  Can't load {failing.map((h) => SERVICES[h] ?? h).join(", ")}. It may be blocked in a way NetEvade can't get past, or you may be offline.
                 </p>
               )}
               {dnsDown && (

@@ -45,6 +45,16 @@ async fn check_site(host: String) -> Result<&'static str, String> {
         .map_err(|e| format!("Couldn't run the check: {e}"))
 }
 
+/// The watched sites that don't load through the proxy right now.
+#[tauri::command]
+async fn failing_sites(hosts: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        proxy::running_port().map_or_else(Vec::new, |port| check::failing(port, hosts))
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// False when neither resolver answers. Successes are cached, so polling is cheap.
 #[tauri::command]
 async fn secure_dns_ok() -> bool {
@@ -113,6 +123,7 @@ pub fn run() {
             set_autostart,
             proxy_port,
             check_site,
+            failing_sites,
             secure_dns_ok,
             glow::pulse,
             tray::tray_state

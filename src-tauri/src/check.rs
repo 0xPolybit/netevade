@@ -96,6 +96,22 @@ pub fn site(host: &str) -> &'static str {
     }
 }
 
+/// Which of `hosts` don't load through the running proxy.
+pub fn failing(port: u16, hosts: Vec<String>) -> Vec<String> {
+    std::thread::scope(|scope| {
+        let checks: Vec<_> = hosts
+            .into_iter()
+            .filter(|host| proxy::is_name(host))
+            .take(20)
+            .map(|host| scope.spawn(move || (!proxy::reaches(port, &host)).then_some(host)))
+            .collect();
+        checks
+            .into_iter()
+            .filter_map(|check| check.join().ok().flatten())
+            .collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -106,6 +122,13 @@ mod tests {
         for bad in ["", "localhost", "1.1.1.1", "a.com/x", "a.com\r\nX: y"] {
             assert!(!proxy::is_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn reports_names_that_do_not_load() {
+        // Nothing listens on port 1, so every real name fails and junk is skipped.
+        let hosts = ["a.example", "not a site", "b.example"].map(String::from);
+        assert_eq!(failing(1, hosts.to_vec()), ["a.example", "b.example"]);
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored --nocapture`

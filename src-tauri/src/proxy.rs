@@ -400,7 +400,7 @@ fn addresses(reply: &str) -> Option<Vec<IpAddr>> {
 }
 
 /// True if a real TLS handshake with `host` completes through the proxy.
-fn reaches(port: u16, host: &str) -> bool {
+pub fn reaches(port: u16, host: &str) -> bool {
     let attempt = || -> Option<()> {
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).ok()?;
         s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
