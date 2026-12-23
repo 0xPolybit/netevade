@@ -4,6 +4,10 @@ A local desktop app that gets you past SNI-based firewalls (campus, office, ISP)
 
 > Early version, Windows only. Browsers and apps that use the Windows proxy are covered, including the Epic Games Launcher. Steam is only partly covered (its store and web pages, not sign-in or downloads); games and voice chat (UDP) are not yet.
 
+## Install
+
+Download the setup file from [Releases](https://github.com/0xPolybit/netevade/releases) and run it (64-bit Windows 10 or 11, no admin rights). It isn't code-signed yet, so Windows may warn you; the release notes say what to do and how to check the file.
+
 ## How it works
 
 Connect points the Windows HTTPS proxy at a small proxy inside the app. It breaks up the first message of each connection so the site name is never in one piece, and if a site doesn't answer it tries another way. No admin rights, no driver, no remote server. Disconnect (or quitting or crashing the app) puts your old setting back. Closing the window keeps NetEvade running in the tray; quit from the tray menu. While connected it loads your saved sites every 90 seconds (YouTube, Discord and Steam if you have none) and warns you if one stops loading.
