@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 
 use native_tls::{TlsConnector, TlsStream};
 
+use crate::monitor::{Counted, DOWN, UP};
+
 /// Fast: both records in one packet. Otherwise each record is sent on its own.
 pub static FAST: AtomicBool = AtomicBool::new(false);
 /// Opt-in: look names up over HTTPS (see `RESOLVERS`) instead of the network's DNS.
@@ -113,6 +115,7 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
     if port == 443 {
         let opened = Instant::now();
         let hello = read_hello(&mut client)?;
+        UP.fetch_add(hello.len() as u64, Relaxed);
         // Sites hang up on silent connections, which would look like a block.
         if opened.elapsed() > Duration::from_secs(5) {
             server = dial(host, port)?;
@@ -122,7 +125,7 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
             let name = site_name(&hello).unwrap_or(host);
             let (answered, reply) = negotiate(server, || dial(host, port), &hello, name)?;
             server = answered;
-            client.write_all(&reply)?;
+            Counted(&mut client, &DOWN).write_all(&reply)?;
         } else {
             server.write_all(&hello)?;
         }
@@ -130,7 +133,7 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
 
     let (mut from_server, mut to_client) = (server.try_clone()?, client.try_clone()?);
     thread::spawn(move || {
-        let _ = io::copy(&mut from_server, &mut to_client);
+        let _ = io::copy(&mut from_server, &mut Counted(&mut to_client, &DOWN));
         let _ = to_client.shutdown(Shutdown::Write);
     });
 
@@ -139,6 +142,7 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
         Ok(())
     } else {
         read_hello(&mut client).and_then(|hello| {
+            UP.fetch_add(hello.len() as u64, Relaxed);
             if is_hello(&hello) {
                 let name = site_name(&hello).unwrap_or(host);
                 write_hello(&mut server, &hello, name, methods(name)[0])
@@ -147,7 +151,8 @@ fn tunnel(mut client: TcpStream) -> io::Result<()> {
             }
         })
     };
-    let result = first.and_then(|()| io::copy(&mut client, &mut server).map(drop));
+    let result =
+        first.and_then(|()| io::copy(&mut client, &mut Counted(&mut server, &UP)).map(drop));
     let _ = server.shutdown(Shutdown::Write);
     result
 }
@@ -652,6 +657,34 @@ mod tests {
     }
 
     /// `NETEVADE_SITE=blocked.example cargo test -- --ignored` on a blocking network.
+    #[test]
+    fn counts_traffic_both_ways() {
+        const SIZE: usize = 3_000_000;
+        let site = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect((Ipv4Addr::LOCALHOST, port().unwrap())).unwrap();
+        let at = site.local_addr().unwrap();
+        write!(client, "CONNECT {at} HTTP/1.1\r\n\r\n").unwrap();
+        assert!(read_head(&mut client).unwrap().contains("200"));
+        let (down, up) = (DOWN.load(Relaxed), UP.load(Relaxed));
+        let echo = thread::spawn(move || {
+            let mut stream = site.accept().unwrap().0;
+            let mut got = vec![0; SIZE];
+            stream.read_exact(&mut got).unwrap();
+            stream.write_all(&got).unwrap();
+        });
+        client.write_all(&vec![7; SIZE]).unwrap();
+        client.read_exact(&mut vec![0; SIZE]).unwrap();
+        echo.join().unwrap();
+        // Other tests share the totals, but only add a few KB.
+        for (total, before) in [(&DOWN, down), (&UP, up)] {
+            let added = total.load(Relaxed) - before;
+            assert!(
+                (SIZE as u64..SIZE as u64 + 100_000).contains(&added),
+                "{added}"
+            );
+        }
+    }
+
     #[test]
     #[ignore = "needs the internet"]
     fn reaches_site_through_proxy() {

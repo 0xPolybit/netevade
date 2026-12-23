@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
+import { Activity, House, Info, LayoutGrid, LoaderCircle, Power, Settings, TriangleAlert, Zap } from "lucide-react";
 import { cn, focusRing } from "@/lib/utils";
 import { check, DECOYS, savedSites, Services, SERVICES, STATUS, UDP, type Results } from "@/components/Services";
+import { Monitor } from "@/components/Monitor";
 import { METHODS, Settings as SettingsPage } from "@/components/Settings";
 import { version } from "../package.json";
 
 const PAGES = [
   { name: "Home", icon: House },
   { name: "Services", icon: LayoutGrid },
+  { name: "Monitor", icon: Activity },
   { name: "Settings", icon: Settings },
   { name: "About", icon: Info, note: `NetEvade ${version}. Everything runs on your device.` },
 ];
@@ -332,6 +334,8 @@ function App() {
           </>
         ) : page.name === "Services" ? (
           <Services {...{ sites, setSites, checks, setChecks, secureDns, report }} />
+        ) : page.name === "Monitor" ? (
+          <Monitor on={on} />
         ) : page.name === "Settings" ? (
           <SettingsPage {...{ fast, setFast, secureDns, setSecureDns, method, setMethod, autoConnect, setAutoConnect, log, on }} />
         ) : (

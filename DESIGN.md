@@ -132,9 +132,10 @@ Manrope only. Use weight and size for hierarchy, not extra fonts.
 
 - Window: default 960×640, minimum 720×480.
 - Modelled on Cloudflare WARP: one calm screen with one job.
-- **Sidebar** (192px, left): Home, Services, Settings, About.
+- **Sidebar** (192px, left): Home, Services, Monitor, Settings, About.
 - **Home:** one large round connect/disconnect button, the Reliable/Fast switch under it, then a one-word status. No logo or app name (the title bar has both). Off = `card` with a muted icon, on = `primary`.
 - **Mode switch:** Reliable (left, `primary` blue, default) and Fast (right, `fast` yellow `#FACC15`). The track is solid on the selected side and fades toward the other (the one allowed gradient in the app). Fast has a `Zap` icon; the switch stays on the screen centre line. Yellow text on light backgrounds uses `fast-text` (`#854D0E`). `fast` is for this switch only; warnings stay `warning`.
+- **Monitor:** four figures, then a one-minute graph like Task Manager's. `download` (`#3D5AFE`) and `upload` (`#DB2777`) are for this data only; text beside them stays in text colours. Checked for colour blindness on both card colours.
 - Service status lives on the Services page. Expert settings live behind a disclosure in Settings.
 - One primary (cobalt) button per view.
 
@@ -175,7 +176,7 @@ We mix libraries and pick **whatever fits the job best**. Code is copied into `s
 | Animated numbers | NumberFlow |
 | Spring, layout, exit animation | motion |
 | Long lists (logs) | Virtuoso |
-| Live charts (latency over time) | Liveline; static charts: recharts |
+| Live charts (latency over time) | Liveline; static charts: recharts. The Monitor graph is plain SVG, as Liveline can't fill the area under two lines |
 | Shared state | zustand |
 | Class names / variants | `cn()` (clsx + tailwind-merge); add cva when a component needs variants |
 | Icons | lucide-react |

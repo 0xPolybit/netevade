@@ -1,6 +1,7 @@
 mod autostart;
 mod check;
 mod glow;
+mod monitor;
 mod proxy;
 mod sysproxy;
 mod tray;
@@ -91,7 +92,9 @@ fn connect() -> Result<(), String> {
     if !proxy::works(port) {
         return Err("Couldn't reach the internet through NetEvade. Nothing was changed.".into());
     }
-    sysproxy::enable(port)
+    sysproxy::enable(port)?;
+    monitor::reset();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -132,6 +135,7 @@ pub fn run() {
             // Needed: closing the window hides it, and the tray brings it back.
             tray::create(app.handle())?;
             watch::start(app.handle().clone());
+            monitor::start();
             if !std::env::args().any(|a| a == autostart::HIDDEN) {
                 tray::show(app.handle());
             }
@@ -151,6 +155,7 @@ pub fn run() {
             open_login_page,
             secure_dns_ok,
             glow::pulse,
+            monitor::traffic,
             tray::tray_state,
             tray::notify
         ])
