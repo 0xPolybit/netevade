@@ -102,7 +102,6 @@ pub fn run() {
                 tray::show(app);
             }
         }))
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // Clears anything a previous run left behind.
