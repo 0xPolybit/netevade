@@ -22,7 +22,7 @@ pub enum Method {
     Records,
     /// Two TCP segments, cut inside the name. For servers that reject `Records`.
     Segments,
-    /// `Records`, with the first piece arriving after the second.
+    /// `Records`, with a byte from the middle of the name arriving last.
     Disorder,
 }
 
@@ -239,10 +239,15 @@ pub fn write_hello(
     };
     let pause = Duration::from_millis(30);
     // A segment sent with a TTL of 1 dies at the first hop, so Windows sends it
-    // again after the rest has already gone. IPv6 has no TTL here, so it is skipped.
+    // again after the rest has already gone. It resends everything from there on,
+    // so only the first record's last byte is lost: the resend starts mid-name.
+    // IPv6 has no TTL here, so it is skipped.
     if let (Method::Disorder, [first, rest @ ..], Ok(ttl)) = (method, &parts[..], server.ttl()) {
+        let (early, late) = first.split_at(first.len() - 1);
+        server.write_all(early)?;
+        thread::sleep(pause);
         server.set_ttl(1)?;
-        let sent = server.write_all(first);
+        let sent = server.write_all(late);
         thread::sleep(pause);
         server.set_ttl(ttl)?;
         sent?;
@@ -481,6 +486,29 @@ mod tests {
         assert_eq!(seen.join().unwrap(), hello);
         assert_eq!(methods("fake.test")[0], Method::Segments);
         assert_eq!(methods("other.test")[0], Method::Records);
+    }
+
+    #[test]
+    fn disorder_never_resends_the_whole_name() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        client.set_nodelay(true).unwrap();
+        let (mut server, _) = listener.accept().unwrap();
+        let hello = b"\x16\x03\x01\x00\x0b.fake.test.";
+        let ttl = client.ttl().unwrap();
+        let sender = thread::spawn(move || {
+            write_hello(&mut client, hello, "fake.test", Method::Disorder).unwrap();
+            client.ttl().unwrap()
+        });
+        let mut early = [0u8; 64];
+        let n = server.read(&mut early).unwrap();
+        let mut resent = Vec::new();
+        server.read_to_end(&mut resent).unwrap();
+        assert_eq!(sender.join().unwrap(), ttl);
+        assert!(early[..n].ends_with(b".fak"));
+        assert!(resent.starts_with(b"e"));
+        let whole = [&early[..n], &resent].concat();
+        assert_eq!(whole, split(hello, "fake.test").concat());
     }
 
     #[test]
